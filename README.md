@@ -13,16 +13,17 @@
 | 模块 | 目录 | 对外接口 | 占用引脚 | 占用片上资源 | 依赖 | 详细文档 | 配套文章 |
 |------|------|----------|----------|--------------|------|----------|----------|
 | **Delay** | `Delay模块_Timer1节拍驱动_差值毫秒延时/` | `void DelayMs(unsigned int ms)` | **无** | Timer1 + ET1/EA + 约 5B RAM | 需自备 `Timer1.c/.h` | [README](./Delay模块_Timer1节拍驱动_差值毫秒延时/README.md) | [CSDN：差值法毫秒延时](https://blog.csdn.net/2503_93333717/article/details/170548684) |
+| **Timer0节拍** | `Timer0模块_11.0592MHz_10ms节拍/` | `unsigned char Timer0_TakeTicks(void)`（配 `Timer0_Init`） | **无** | **Timer0**（方式 1，中断号 1 / 向量 0x0B）+ ET0/EA + 约 2B RAM + 约 0.2KB ROM | 无（仅 `REGX51.H`）；**与 Music/PWM 的 Timer0 互斥** | [README](./Timer0模块_11.0592MHz_10ms节拍/README.md) | [CSDN：Timer0 10ms节拍](https://blog.csdn.net/2503_93333717/article/details/172444760) |
 | **KEY·4键电平** | `KEY模块_P1.4~P1.7_按下为低/` | `unsigned char Key(void)` | **P1.4 ~ P1.7**（DIP40 第 5~8 脚） | 无定时器 / 无中断 / 约 1B RAM | 无（仅 `REGX51.H`） | [README](./KEY模块_P1.4~P1.7_按下为低/README.md) | [CSDN：独立按键扫描](https://blog.csdn.net/2503_93333717/article/details/170598453) |
 | **KEY·单键** | `KEY模块_P1.0_单键定时消抖事件/` | `unsigned char KEY_Scan(void)`（配 `KEY_Init`） | **P1.0**（DIP40 第 1 脚） | 无定时器 / 无中断 / **2B RAM 状态** + 约 100B ROM；需 **10ms 调用节拍** | 无（仅 `REGX51.H`），但**必须每 10ms 调一次**（原生 **Timer0 10ms** 中断） | [README](./KEY模块_P1.0_单键定时消抖事件/README.md) | [CSDN：单键定时消抖事件](https://blog.csdn.net/2503_93333717/article/details/172003765) |
-| **KEY·4键事件** | `KEY模块_P3.2~P3.5_4键定时消抖事件/` | `unsigned char Key_GetDown(void)`（另配 `Key_Scan(elapsed_ms)` / `Key_GetLong` / `Key_GetUp`） | **P3.2~P3.5**（DIP40 第 12~15 脚） | 无定时器 / 无中断 / **约 27B RAM** + 约 1KB ROM；需 **每轮主循环 + `elapsed_ms`** | 无代码依赖；需调用者提供毫秒增量（原生 `Timer0_TakeTick()`） | [README](./KEY模块_P3.2~P3.5_4键定时消抖事件/README.md) | [CSDN：四键定时消抖事件](https://blog.csdn.net/2503_93333717/article/details/172126551) |
+| **KEY·4键事件** | `KEY模块_P3.2~P3.5_4键定时消抖事件/` | `unsigned char Key_GetDown(void)`（另配 `Key_Scan(elapsed_ms)` / `Key_GetLong` / `Key_GetUp`） | **P3.2~P3.5**（DIP40 第 12~15 脚） | 无定时器 / 无中断 / **约 27B RAM** + 约 1KB ROM；需 **每轮主循环 + `elapsed_ms`** | 无代码依赖；需调用者提供毫秒增量（原生 `Timer0_TakeTicks() × 10`） | [README](./KEY模块_P3.2~P3.5_4键定时消抖事件/README.md) | [CSDN：四键定时消抖事件](https://blog.csdn.net/2503_93333717/article/details/172126551) |
 | **LED·16灯** | `LED模块_P0P2_低电平点亮/` | `void LED_SetPattern(unsigned char pat)` | **P0.0~P0.7 + P2.0~P2.7**（DIP40 第 32~39、21~28 脚） | 无定时器 / 无中断 / 约 12B ROM 图案表 | 无（仅 `REGX51.H`） | [README](./LED模块_P0P2_低电平点亮/README.md) | [CSDN：LED图案查表驱动](https://blog.csdn.net/2503_93333717/article/details/170602400) |
 | **LED·2灯** | `LED模块_P0.0P0.3_位掩码低电平点亮/` | `void LED_SetMask(unsigned char mask)`（配 `LED_Init`） | **P0.0 + P0.3**（DIP40 第 39、36 脚） | 无定时器 / 无中断 / 约 1B RAM + 约 100B ROM | 无（仅 `REGX51.H`） | [README](./LED模块_P0.0P0.3_位掩码低电平点亮/README.md) | [CSDN：两位LED位掩码](https://blog.csdn.net/2503_93333717/article/details/172126895) |
 | **Music** | `Music模块_P3.7扬声器_12MHz方波发声/` | `void Music_Note(unsigned char n)`（配 `Music_Init` / `Music_PlaySong`） | **P3.7**（DIP40 第 17 脚） | **Timer0**（模式 1）+ ET0/EA + 约 4B RAM + 约 100B ROM 表 | `Delay.h`（仅整曲播放需要） | [README](./Music模块_P3.7扬声器_12MHz方波发声/README.md) | [CSDN：定时器中断方波发声](https://blog.csdn.net/2503_93333717/article/details/170719104) |
 | **ADC0808** | `ADC模块_ADC0808_P1数据_P2.4时钟_P2.5启动_P2.6EOC_P2.7OE/` | `unsigned int ADC0808_Read(void)`（配 `ADC0808_Init`） | **P1.0~P1.7**（DIP40 第 1~8 脚，数据总线）+ **P2.4~P2.7**（第 25~28 脚：CLK/START/EOC/OE） | **Timer1**（50µs 节拍，ISR 兼做 10kHz ADC 时钟）+ 约 2B RAM + 约 0.3KB ROM | `Timer1.h`（`Timer1_GetTicks` / `Timer1_DelayTicks`，需自备 ISR 翻转 `ADC_CLK`）；自带 `Board.h` | [README](./ADC模块_ADC0808_P1数据_P2.4时钟_P2.5启动_P2.6EOC_P2.7OE/README.md) | [CSDN：ADC0808并口采样](https://blog.csdn.net/2503_93333717/article/details/171948557) |
 | **PWM** | `PWM模块_P3.0_500Hz_1us分辨率/` | `void PWM_SetPulseUs(unsigned int pulse_us)`（配 `PWM_Init`） | **P3.0**（DIP40 第 10 脚，复用 RXD / 下载脚；0~5V 逻辑信号，可直接送示波器） | **Timer0**（方式 1，中断号 1）+ ET0/EA + **PT0 高优先级** + 约 4B RAM + 约 0.3KB ROM | `Board.h`（`PWM_OUT`；本仓库放在 ADC 目录）+ 自带 `Timer0.c/.h` | [README](./PWM模块_P3.0_500Hz_1us分辨率/README.md) | [CSDN：500Hz软件PWM](https://blog.csdn.net/2503_93333717/article/details/172426083) |
 
-九个模块目录（KEY 有三个、LED 有两个互斥变体）**可以独立使用，也可以组合使用**：4 键电平版 KEY 返回当前键号，消抖靠 Delay（见 [KEY README](./KEY模块_P1.4~P1.7_按下为低/README.md) 的「扩展路线 · 加消抖」）；单键事件版 KEY 每 10ms 调一次 `KEY_Scan()`，按住只报一次（见 [KEY 单键 README](./KEY模块_P1.0_单键定时消抖事件/README.md)）；**4 键事件版 KEY** 每轮主循环调一次 `Key_Scan(elapsed_ms)`，每个键独立产生**按下 / 长按 / 释放**三种事件，消抖按毫秒累积、不依赖固定周期（见 [KEY 4键事件 README](./KEY模块_P3.2~P3.5_4键定时消抖事件/README.md)）。三个 KEY 版本**共用 `KEY.c/.h` 文件名与 `__KEY_H__` 保护宏，同一工程只能选一个**。LED 的两个版本也互斥：**16 灯图案版整口占 P0/P2**，适合画面；**2 灯位掩码版只占 P0.0/P0.3**、不碰 P2，适合状态指示（见 [LED 2灯 README](./LED模块_P0.0P0.3_位掩码低电平点亮/README.md)）。**PWM** 输出 500Hz、1µs（0.05%）分辨率的 **0~5V 逻辑方波**，可直接送示波器观察，占 **Timer0 + P3.0**（见 [PWM README](./PWM模块_P3.0_500Hz_1us分辨率/README.md)）。KEY 选图案、LED 出画面是三模块联动的最小示范，KEY 当琴键、Music 发声是"输入→音效"的两模块最小组——两个示范都见下文「模块组合」。但要先记住一点：**ADC0808 是第一个与既有模块产生硬冲突的模块**（P1 整口 ↔ 4 键电平版的 P1.4~P1.7 与单键版的 P1.0、P2.4~P2.7 ↔ 16 灯 LED 版、Timer1 节拍 ↔ Delay）；**4 键事件版在 P3.2~P3.5、2 灯 LED 版在 P0.0/P0.3，都不占 P1/P2，是各自版本里最适合全组合的**。PWM 则把冲突推进到 **Timer0 和下载脚**：Timer0 同时被 Music、两个事件版 KEY 的毫秒时基盯着，P3.0 又是 RXD。多模块同场前先做让位，冲突清单与让位方案见「硬件资源速记」。细节另见 [LED README](./LED模块_P0P2_低电平点亮/README.md)、[Music README](./Music模块_P3.7扬声器_12MHz方波发声/README.md) 的「扩展路线 · 与按键联动」与 [ADC README](./ADC模块_ADC0808_P1数据_P2.4时钟_P2.5启动_P2.6EOC_P2.7OE/README.md) 的「扩展路线 · 与 KEY / Music 组合」。
+十个模块目录（KEY 有三个、LED 有两个互斥变体）**可以独立使用，也可以组合使用**：4 键电平版 KEY 返回当前键号，消抖靠 Delay（见 [KEY README](./KEY模块_P1.4~P1.7_按下为低/README.md) 的「扩展路线 · 加消抖」）；单键事件版 KEY 每 10ms 调一次 `KEY_Scan()`，按住只报一次（见 [KEY 单键 README](./KEY模块_P1.0_单键定时消抖事件/README.md)）；**4 键事件版 KEY** 每轮主循环调一次 `Key_Scan(elapsed_ms)`，每个键独立产生**按下 / 长按 / 释放**三种事件，消抖按毫秒累积、不依赖固定周期（见 [KEY 4键事件 README](./KEY模块_P3.2~P3.5_4键定时消抖事件/README.md)）。三个 KEY 版本**共用 `KEY.c/.h` 文件名与 `__KEY_H__` 保护宏，同一工程只能选一个**。LED 的两个版本也互斥：**16 灯图案版整口占 P0/P2**，适合画面；**2 灯位掩码版只占 P0.0/P0.3**、不碰 P2，适合状态指示（见 [LED 2灯 README](./LED模块_P0.0P0.3_位掩码低电平点亮/README.md)）。**PWM** 输出 500Hz、1µs（0.05%）分辨率的 **0~5V 逻辑方波**，可直接送示波器观察，占 **Timer0 + P3.0**（见 [PWM README](./PWM模块_P3.0_500Hz_1us分辨率/README.md)）。**Timer0 节拍**模块提供 10ms 系统时基，`Timer0_TakeTicks()` 返回**10ms 节拍数（不是毫秒）**，是单键 / 4 键事件 KEY 的公共时基；但它和 Music/PWM 争 Timer0（见 [Timer0 README](./Timer0模块_11.0592MHz_10ms节拍/README.md)）。KEY 选图案、LED 出画面是三模块联动的最小示范，KEY 当琴键、Music 发声是"输入→音效"的两模块最小组——两个示范都见下文「模块组合」。但要先记住一点：**ADC0808 是第一个与既有模块产生硬冲突的模块**（P1 整口 ↔ 4 键电平版的 P1.4~P1.7 与单键版的 P1.0、P2.4~P2.7 ↔ 16 灯 LED 版、Timer1 节拍 ↔ Delay）；**4 键事件版在 P3.2~P3.5、2 灯 LED 版在 P0.0/P0.3，都不占 P1/P2，是各自版本里最适合全组合的**。PWM 和 Timer0 节拍则把冲突推进到 **Timer0 和下载脚**：Timer0 现在有三个实现——节拍模块、Music、PWM（**Music 与 PWM 本身不同时使用，所以同一项目最多两个候选**）；P3.0 又是 RXD。多模块同场前先做让位，冲突清单与让位方案见「硬件资源速记」。细节另见 [LED README](./LED模块_P0P2_低电平点亮/README.md)、[Music README](./Music模块_P3.7扬声器_12MHz方波发声/README.md) 的「扩展路线 · 与按键联动」与 [ADC README](./ADC模块_ADC0808_P1数据_P2.4时钟_P2.5启动_P2.6EOC_P2.7OE/README.md) 的「扩展路线 · 与 KEY / Music 组合」。
 
 > **关于 Timer1**：Delay 与 ADC0808 都依赖 Timer1，但要求**两套不同的节拍**，这是本仓库目前最需要留意的接口分叉：
 > Delay 要 `Timer1_GetTick()`（**1ms** 节拍）；ADC0808 要 `Timer1_GetTicks()`（**50µs** 节拍，8 位回绕）+ `Timer1_DelayTicks(n)`，
@@ -35,10 +36,10 @@
 > 从 ADC 模块起，新模块的 `.c` 不再直接包含寄存器头文件，而是统一包含板级配置头 **`Board.h`**
 > （内部包含 `<REGX51.H>`，并集中定义晶振频率与全部引脚宏）—— 推荐后续模块沿用这个做法。PWM 模块也沿用了 `Board.h`（`PWM_OUT`）。
 >
-> **关于 Timer0**：Timer0 现在有**三个候选**：Music 发声（模式 1，中断号 1 / 向量 0x0B）、两个事件版 KEY 的毫秒时基（源码的"Timer0 10ms 模块"与 `Timer0_TakeTick()`）、以及 **PWM 的 500Hz 边沿**（高优先级 PT0=1）。三者不能同时拥有 Timer0：
-> - PWM 用 Timer0 → Music 迁到 Timer2，KEY 的毫秒时基从 Timer1 的 50µs tick ÷20 分频；
-> - Music 用 Timer0 → PWM 迁到 Timer2（需把 Timer0.c/PWM.c 的寄存器组改成 T2CON/RCAP2），KEY 时基仍从 Timer1 分频；
-> - KEY 的毫秒时基用 Timer0 → PWM 和 Music 都只能另找定时器。
+> **关于 Timer0**：Timer0 现在有**三个实现**：`Timer0模块_11.0592MHz_10ms节拍`（纯 10ms 时基）、Music 发声（音乐 ISR）、PWM（500Hz 边沿 ISR，自带一份 `Timer0.c/.h`）。三者**同中断向量 / 同 ISR 名 / 部分同名文件**，只能编译一个。但 **Music 和 PWM 在你的项目里不会同时使用**，所以实际只需二选一：
+> - 用 Timer0 节拍 → 当前项目不放 Music/PWM（或把其中一个迁到 Timer2；Timer2 只有一个，另一个仍不能加入）；
+> - 用 Music 或 PWM → Timer0 归它，10ms 节拍从 Timer1 的 50µs tick ÷20 分频。
+> 另外，PWM 模块自带 `Timer0.c/.h`，与节拍模块的 `Timer0.c/.h` **同名**，同工程只能留一份或重命名。
 > 本仓库当前只剩 **Timer2** 一个空位；PWM 还额外占用 **P3.0**（RXD / 下载脚，见下）。
 >
 > **关于 P0 口**：16 灯 LED 版整口占 P0；2 灯版只占 **P0.0 / P0.3**，不碰 P0 其他脚。P0 是开漏输出、**没有内部上拉**，接 LED 时建议外接 4.7k~10k 上拉排阻，否则"写 1 熄灭"的电平不确定 —— 详见 [LED 16灯 README](./LED模块_P0P2_低电平点亮/README.md) 与 [LED 2灯 README](./LED模块_P0.0P0.3_位掩码低电平点亮/README.md)。
@@ -67,11 +68,13 @@
 > `KEY模块_P3.2~P3.5_4键定时消抖事件` 是**4 键三事件**（每键 Down/Long/Up，长按 1000ms）。三者共用 `KEY.c/.h` 与 `__KEY_H__` 保护宏，
 > 不能同时加入一个工程；要共存必须先重命名文件与保护宏。选型：电平 → 4 键电平版；单键触发 → 单键版；长按/释放/多键事件 → 4 键事件版。
 >
-> **关于毫秒时基**：两个事件版 KEY 都需要毫秒时间，但契约不同 —— 单键版要求**每 10ms 调一次** `KEY_Scan()`；
-> 4 键事件版要求**每轮主循环调一次** `Key_Scan(elapsed_ms)`，`elapsed_ms` 是距上次调用的毫秒增量（原生 `Timer0_TakeTick()` 的返回值）。
-> 本仓库 Timer0 已归 Music 发声，同场时 Timer0 只能二选一：① 让 Music 迁到 Timer2（见 [Music README](./Music模块_P3.7扬声器_12MHz方波发声/README.md) 的「定时器让位」），Timer0 留给 KEY 时基；
-> ② Timer0 留给 Music，把 1ms 从 Timer1 的 50µs tick ÷20 分出来（同时喂 Delay 与两个事件版 KEY）。
-> 另外，Music 的 Timer0 在静音时 `TR0=0` 会停表 —— 它自己不能兼任系统时基。
+> **关于毫秒时基**：两个事件版 KEY 都需要时间，但契约不同 —— 单键版要求**每 10ms 调一次** `KEY_Scan()`；
+> 4 键事件版要求 `Key_Scan(elapsed_ms)`，单位是**毫秒**。
+> 仓库的 Timer0 模块提供的是 **10ms 节拍数**（`Timer0_TakeTicks()` 返回 0、1、2…），所以：
+> - 单键版：`n = Timer0_TakeTicks(); while (n--) { if (KEY_Scan()) ... }`（每个 tick 扫一次）；
+> - 4 键事件版：`Key_Scan((unsigned int)Timer0_TakeTicks() * 10U)`，或每个 tick 调一次 `Key_Scan(10)`；
+> - **不要写 `Key_Scan(Timer0_TakeTicks())`** —— 把 1 个 10ms 当成 1ms，消抖 / 长按全部慢 10 倍。
+> 如果不用 Timer0 节拍模块（Music/PWM 占了 Timer0），就从 Timer1 的 50µs tick ÷20 分频出 1ms。Music 的 Timer0 静音时会停表，不能兼任系统时基。
 > 单键版调用周期不是 10ms、或 4 键事件版调用周期过大时，消抖时间 / 分辨率都会变（见各自 README 步骤 3/4）。
 
 ---
@@ -85,6 +88,10 @@
 │   ├── README.md                     # Delay 模块详细文档
 │   ├── Delay.h                       # 对外接口：只暴露一个函数
 │   └── Delay.c                       # 实现：依赖 Timer1 节拍，不含任何硬件寄存器操作
+├── Timer0模块_11.0592MHz_10ms节拍/
+│   ├── README.md                     # Timer0 节拍模块详细文档
+│   ├── Timer0.h                      # 对外接口：初始化 + 取走新增节拍数
+│   └── Timer0.c                      # 实现：方式1 10ms 中断，只重装 + tick++ 
 ├── KEY模块_P1.4~P1.7_按下为低/
 │   ├── README.md                     # 4 键扫描版详细文档
 │   ├── KEY.h                         # 对外接口：只暴露一个函数
@@ -131,6 +138,12 @@
 | 我想做什么 | 去看哪里 |
 |-----------|---------|
 | 把 Delay 搬进新工程 | [Delay README → 移植指南](./Delay模块_Timer1节拍驱动_差值毫秒延时/README.md) |
+| 把 Timer0 10ms 节拍搬进新工程 | [Timer0 README → 移植指南](./Timer0模块_11.0592MHz_10ms节拍/README.md) |
+| Timer0 换晶振（11.0592M ↔ 12M） | Timer0 README「移植指南」步骤 2 |
+| 改 Timer0 节拍周期 | Timer0 README「移植指南」步骤 3 |
+| 用 Timer0 驱动单键 KEY | Timer0 README「怎么用」4.2 |
+| 用 Timer0 驱动 4 键事件 KEY（×10） | Timer0 README「怎么用」4.3 |
+| Timer0 和 Music / PWM 冲突 | 上文「关于 Timer0」 |
 | 把 4 键扫描 KEY 搬进新工程 | [KEY README → 移植指南](./KEY模块_P1.4~P1.7_按下为低/README.md) |
 | 把单键消抖事件 KEY 搬进新工程 | [KEY 单键 README → 移植指南](./KEY模块_P1.0_单键定时消抖事件/README.md) |
 | 按键"按一下只触发一次" | KEY 单键 README「事件语义」 |
@@ -189,16 +202,17 @@
 **硬件资源速记**
 
 - **Delay**：Timer1（模式 1，16 位定时，中断号 3 / 向量 0x1B）+ ET1/EA + 约 5B RAM；**GPIO 占用为零**。
+- **Timer0节拍**：无 I/O；**Timer0**（方式 1，中断号 1 / 向量 0x0B）+ ET0/EA + 约 2B RAM + 约 0.2KB ROM；10ms 节拍，8 位计数回绕 2.56s；`Timer0_TakeTicks()` 返回 **10ms 节拍数（不是毫秒）**。**与 Music/PWM 的 Timer0 互斥**（同向量；PWM 还同名 `Timer0.c/.h`）。
 - **KEY·4键电平**：P1.4~P1.7 共 4 个 I/O，**低电平 = 按下**；不占定时器、不占中断、约 1B RAM。
 - **KEY·单键**：P1.0 共 1 个 I/O（DIP40 第 1 脚），**低电平 = 按下**；不占定时器、不占中断，但**必须每 10ms 调用一次 `KEY_Scan()`**；约 2B RAM（`stable_cnt` + `pressed`）+ 约 100B ROM。P1.0 复用 Timer2 的 T2 引脚，Timer2 用内部时钟计时时不冲突；只有外部计数 / 时钟输出才占用该引脚功能。
-- **KEY·4键事件**：P3.2~P3.5 共 4 个 I/O（DIP40 第 12~15 脚），**低电平 = 按下**；不占定时器、不占中断，但**每轮主循环要传入 `elapsed_ms`**（原生 `Timer0_TakeTick()`）；约 **27B RAM**（4 键状态 + 3 个事件位图）+ 约 1KB ROM。**不与 ADC 的 P1、LED 的 P0/P2、Music 的 P3.7 冲突**。
+- **KEY·4键事件**：P3.2~P3.5 共 4 个 I/O（DIP40 第 12~15 脚），**低电平 = 按下**；不占定时器、不占中断，但**每轮主循环要传入 `elapsed_ms`**（原生 `Timer0_TakeTicks() × 10`）；约 **27B RAM**（4 键状态 + 3 个事件位图）+ 约 1KB ROM。**不与 ADC 的 P1、LED 的 P0/P2、Music 的 P3.7 冲突**。
 - **LED·16灯**：P0.0~P0.7 + P2.0~P2.7 共 16 个 I/O（DIP40 第 32~39、21~28 脚），**低电平 = 点亮（写 0 亮）**；不占定时器、不占中断；两张图案表约 12B ROM（`code` 区）+ 约 1B RAM。**P0 必须外接 4.7k~10k 上拉排阻**（开漏无内部上拉）。
 - **LED·2灯**：P0.0 + P0.3 共 2 个 I/O（DIP40 第 39、36 脚），**低电平 = 点亮**；不占定时器、不占中断；约 1B RAM + 约 100B ROM；无 `code` 表。**只写两个 `sbit`，不碰 P0 其他脚**；P0 开漏，建议上拉保证熄灭电平。
 - **Music**：P3.7 共 1 个 I/O（DIP40 第 17 脚），**接扬声器 / 无源蜂鸣器**；**Timer0**（模式 1，中断号 1 / 向量 0x0B）+ ET0/EA + 约 4B RAM + 约 100B ROM（音阶初值表 16B + 乐谱表 86B）；`Delay.h` 依赖仅整曲播放需要。**12MHz 定标**，换晶振必须重算初值表。
 - **ADC0808**：**P1.0~P1.7（8 个，第 1~8 脚，数据总线）+ P2.4~P2.7（4 个，第 25~28 脚：CLK/START/EOC/OE）**共 12 个 I/O；**Timer1**（50µs 节拍，ISR 兼做 10kHz ADC 时钟）+ 约 2B RAM + 约 0.3KB ROM；模拟输入 0~VREF（默认 5V），单次转换约 6.4ms。**本模块不自带定时器**，Timer1 契约见 [ADC README](./ADC模块_ADC0808_P1数据_P2.4时钟_P2.5启动_P2.6EOC_P2.7OE/README.md)。
 - **PWM**：P3.0 共 1 个 I/O（DIP40 第 10 脚，复用 RXD / 下载脚）；**Timer0**（方式 1，中断号 1）+ ET0/EA + **PT0 高优先级** + 约 4B RAM + 约 0.3KB ROM；500Hz、1µs（0.05%）分辨率，2000 级；**0~5V 逻辑方波，可直接送示波器**；ISR 500~1000 次/秒。**与 Music、两个事件版 KEY 的毫秒时基抢 Timer0**；P3.0 与串口下载冲突。
 
-**多模块同场的冲突与让位（KEY 三选一 / LED 二选一 / Timer0 三选一）**
+**多模块同场的冲突与让位（KEY 三选一 / LED 二选一 / Timer0 二选一）**
 
 KEY 三个版本互斥：两个 4 键版各占 4 个脚（一个在 P1.4~P1.7、一个在 P3.2~P3.5），单键版占 1 个脚，同一工程只算一个；LED 两个版本也互斥：16 灯版占 16 个脚，2 灯版只占 2 个脚。取 4 键电平版 + 16 灯版照原样叠加：LED 16 + KEY 4 + Music 1 + ADC0808 12 = **33 个功能位**，物理并集却只有 25 个脚 —— 其中 8 个脚被两个模块重复占用；若 KEY 取单键版，则是 30 个功能位、5 个脚重复占用；**若 KEY 取 4 键事件版，33 个功能位落在 29 个脚上，只有 P2.4~P2.7 的 4 个脚重复占用（KEY 在 P3，不与 P1 打架）；若 KEY 取 4 键事件版、LED 取 2 灯版，19 个功能位正好落在 19 个脚上，零重复**。加上 PWM 后功能位 +1、引脚 +1（P3.0），但 **Timer0 变成三方争用**：Music 发声、两个事件版 KEY 的毫秒时基、PWM 的 500Hz 边沿：
 
@@ -209,12 +223,13 @@ KEY 三个版本互斥：两个 4 键版各占 4 个脚（一个在 P1.4~P1.7、
 | P2.4~P2.7（4 脚） | LED·16灯 ↔ ADC0808 控制脚 | LED 缩成 P0 单口 8 颗（[LED README](./LED模块_P0P2_低电平点亮/README.md) 步骤 5），或 ADC 控制脚挪到 P3.2~P3.5（[ADC README](./ADC模块_ADC0808_P1数据_P2.4时钟_P2.5启动_P2.6EOC_P2.7OE/README.md) 步骤 2） |
 | Timer1 | Delay 的 1ms 节拍 ↔ ADC 的 50µs 节拍 | 同一个 50µs ISR 内部分频出 1ms 计数（推荐，见 [ADC README](./ADC模块_ADC0808_P1数据_P2.4时钟_P2.5启动_P2.6EOC_P2.7OE/README.md) 步骤 1）；或 Delay 迁到 Timer2 |
 | 毫秒时基 | 单键版 / 4 键事件版 ↔ Music 占用的 Timer0 | ① 让 Music 迁到 Timer2，Timer0 留给 KEY 时基（[KEY 单键 README](./KEY模块_P1.0_单键定时消抖事件/README.md) 步骤 1 / [KEY 4键事件 README](./KEY模块_P3.2~P3.5_4键定时消抖事件/README.md) 步骤 1）；② Timer0 留给 Music，1ms 从 ADC 的 50µs tick ÷20 分频 |
-| Timer0（三方） | Music 发声 / KEY 毫秒时基 / **PWM 500Hz** | 三选一：① PWM 用 Timer0（高优先级）→ Music 迁 Timer2、KEY 时基从 Timer1 ÷20；② Music 用 Timer0 → PWM 改 Timer2（需改 `Timer0.c/PWM.c` 的寄存器组）、KEY 时基从 Timer1；③ KEY 时基用 Timer0 → PWM/Music 都得另找 |
+| Timer0（节拍 vs Music/PWM） | **Timer0 节拍** ↔ Music 或 PWM（Music 与 PWM 不同时用） | 二选一：① 节拍用 Timer0 → 当前项目不放 Music/PWM（或把其中一个迁 Timer2）；② Music 或 PWM 用 Timer0 → 节拍从 Timer1 的 50µs tick ÷20 分频 |
+| Timer0.c/h（文件名） | Timer0节拍模块 ↔ PWM 模块 | 两个模块各带一份同名 `Timer0.c/.h`（初始化签名还不同）；同工程只能留一份，或重命名 |
 | P3.0（第 10 脚） | PWM ↔ 串口下载 RXD | 下载前停 PWM（不调 `PWM_Init`），或把 `Board.h` 的 `PWM_OUT` 改到空闲脚 |
 
 > KEY·4键事件版（P3.2~P3.5）与 ADC、LED、Music 都**没有引脚冲突**；LED·2灯版（P0.0/P0.3）同样不碰 P2.4~P2.7、P1、P3.2~P3.5。两者只受"同类变体文件名互斥"和"毫秒时基"两条约束 —— **4 键事件 + 2 灯是当前仓库引脚最省的全组合**。
 
-一组最省的八模块让位结果（KEY 取 4 键事件版、LED 取 2 灯版）：**P0.0/P0.3（2 灯）+ P1（ADC 数据）+ P2.4~P2.7（ADC 控制）+ P3.2~P3.5（4 键事件）+ P3.7（Music）= 19 个脚**；Timer0 归 Music、Timer1 归 ADC（兼喂 Delay 的 1ms 与 KEY 的 `elapsed_ms`，÷20 分频），**Timer2 空闲**。**若再加 PWM（共 20 个脚）**：多一个 P3.0；定时器分配变成 **PWM 占 Timer0（高优先级）→ Music 迁 Timer2，KEY 的 `elapsed_ms` 与 Delay 的 1ms 都从 Timer1 的 50µs ÷20 分频**；不要 Music 时 Timer2 可空。P3.0 占下载脚，下载时先停 PWM。剩余空闲（不含 PWM）：P0.1/P0.2/P0.4~P0.7、P2.0~P2.3、P3.6。若 LED 取 16 灯版，则按上表把 P2.4~P2.7 让给 ADC（LED 缩成 P0 单口 8 颗），全组合 25 个脚；若 KEY 取 4 键电平版或单键版，则要按上表把 KEY 从 P1 挪走。三种 KEY × 两种 LED 的组合里，**4 键事件 + 2 灯**是引脚最省的一组。这就是资源表存在的意义：加模块不是加法，是**谈判**。
+一组最省的组合（KEY 取 4 键事件版、LED 取 2 灯版、加 Timer0 节拍）：**P0.0/P0.3（2 灯）+ P1（ADC 数据）+ P2.4~P2.7（ADC 控制）+ P3.2~P3.5（4 键事件）= 19 个脚**；**Timer0 归节拍**、Timer1 归 ADC（兼喂 Delay 的 1ms），**Timer2 空闲**。**若当前项目要用 Music 或 PWM（二者不会同时使用）**：把其中一个迁到 Timer2，Timer2 刚好容纳；Timer0 仍归节拍。**若坚持它占 Timer0**：则不加入 Timer0 节拍模块，KEY 的时基从 Timer1 的 50µs ÷20 分频。**若加 PWM（20 个脚，P3.0）**：PWM 迁 Timer2（Music 不在场），Timer0 仍归节拍。剩余空闲（不含 PWM）：P0.1/P0.2/P0.4~P0.7、P2.0~P2.3、P3.6。若 LED 取 16 灯版，则按上表把 P2.4~P2.7 让给 ADC（LED 缩成 P0 单口 8 颗），全组合 25 个脚；若 KEY 取 4 键电平版或单键版，则要按上表把 KEY 从 P1 挪走。三种 KEY × 两种 LED 的组合里，**4 键事件 + 2 灯**是引脚最省的一组；Timer0 则是"节拍 vs Music/PWM 之一"的硬约束。这就是资源表存在的意义：加模块不是加法，是**谈判**。
 
 ---
 
@@ -238,16 +253,18 @@ KEY 三个版本互斥：两个 4 键版各占 4 个脚（一个在 P1.4~P1.7、
 |------|------|-----------|
 | 应用层 | 业务逻辑（点灯、菜单、游戏控制…） | `main.c`（由使用者自建） |
 | 驱动 / 服务层 | 把硬件能力封装成纯软件接口 | `Delay.c`：`DelayMs(500)`<br>`KEY.c`（4 键电平版）：`Key()` → 键号<br>`KEY.c`（单键版）：`KEY_Scan()` → 按下事件<br>`KEY.c`（4 键事件版）：`Key_Scan(elapsed)` + `GetDown/GetLong/GetUp` → 三种事件<br>`LED.c`（16 灯版）：`LED_SetPattern(LED_PAT_A)` → 图案画面<br>`LED.c`（2 灯版）：`LED_SetMask(LED_1 | LED_2)` → 两灯亮灭<br>`Music.c`：`Music_Note(5)` → 发 so 音<br>`ADC0808.c`：`ADC0808_Read()` → 0~255<br>`PWM.c`：`PWM_SetPulseUs(1000)` → 50% 占空比 |
-| 硬件配置层 | 寄存器级初始化与中断服务 | 你的 `Timer1.c`：`Timer1_Init()` + ISR（ADC 时钟也在这里翻转）<br>你的 Timer0 10ms / `Timer0_TakeTick()`：两个事件版 KEY 的毫秒时基<br>`Music.c`：`Music_Init()` + Timer0 ISR（硬件层自带在模块内）<br>`PWM.c` + `Timer0.c`：Timer0 初始化 + 边沿 ISR（硬件层自带在模块内）<br>`Board.h`：板级引脚 / 晶振定义（ADC 模块起引入） |
+| 硬件配置层 | 寄存器级初始化与中断服务 | 你的 `Timer1.c`：`Timer1_Init()` + ISR（ADC 时钟也在这里翻转）<br>`Timer0.c`：`Timer0_Init()` + 10ms ISR + `Timer0_TakeTicks()`（纯时基）<br>`Music.c`：`Music_Init()` + Timer0 ISR（硬件层自带在模块内）<br>`PWM.c` + `Timer0.c`：Timer0 初始化 + 边沿 ISR（硬件层自带在模块内）<br>`Board.h`：板级引脚 / 晶振定义（ADC 模块起引入） |
 
 模块之间**只通过 .h 中声明的函数通信**，绝不跨模块直接读写寄存器或共享全局变量。
 
 ### 2. 接口最小化
 
-九个模块目录的对外声明一共十五行（KEY 三选一、LED 二选一，同一工程最多十一行；外加 LED 的图案编号枚举）：
+十个模块目录的对外声明一共十七行（KEY 三选一、LED 二选一、Timer0 二选一，同一工程最多十一行；外加 LED 的图案编号枚举）：
 
 ```c
 void          DelayMs(unsigned int ms);           /* Delay.h：阻塞延时约 ms 毫秒 */
+void          Timer0_Init(void);                  /* Timer0.h：10ms 节拍初始化 */
+unsigned char Timer0_TakeTicks(void);             /* Timer0.h：取走新增节拍数（10ms/个） */
 unsigned char Key(void);                          /* KEY.h（4 键电平版）：扫一次，返回当前键号 0~4 */
 void          KEY_Init(void);                     /* KEY.h（单键版）：P1.0 配置为输入 */
 unsigned char KEY_Scan(void);                     /* KEY.h（单键版）：每 10ms 调一次，1=一次新按下 */
@@ -264,13 +281,15 @@ void          PWM_Init(void);                     /* PWM.h：输出低、启动 
 void          PWM_SetPulseUs(unsigned int pulse_us); /* PWM.h：高电平脉宽 0~2000µs */
 ```
 
-调用者不需要知道节拍从哪来、误差多大、按键接在哪个引脚、是高有效还是低有效、是电平还是事件、事件有几种、消抖怎么算、时间增量怎么给、LED 接在哪两个口、是高电平还是低电平点亮、掩码位对应哪个脚、扬声器接在哪个脚、方波怎么生成、PWM 用哪个定时器、模拟量怎么接、六步时序怎么走、EOC 什么时候该高该低 —— 这正是"可套用"的前提：**接口越窄，被替换 / 升级时波及的代码越少。**（五个例外需要调用者配合：ADC 的 `0xFFFF` 超时哨兵、单键 KEY 的 10ms 调用周期、4 键事件 KEY 的 `elapsed_ms`、2 灯 LED 的掩码位与引脚对应关系、PWM 的微秒脉宽范围。）
+调用者不需要知道节拍从哪来、误差多大、按键接在哪个引脚、是高有效还是低有效、是电平还是事件、事件有几种、消抖怎么算、时间增量怎么给、LED 接在哪两个口、是高电平还是低电平点亮、掩码位对应哪个脚、扬声器接在哪个脚、方波怎么生成、PWM 用哪个定时器、模拟量怎么接、六步时序怎么走、EOC 什么时候该高该低 —— 这正是"可套用"的前提：**接口越窄，被替换 / 升级时波及的代码越少。**（六个例外需要调用者配合：ADC 的 `0xFFFF` 超时哨兵、单键 KEY 的 10ms 调用周期、4 键事件 KEY 的 `elapsed_ms`、2 灯 LED 的掩码位与引脚对应关系、PWM 的微秒脉宽范围、Timer0 的"10ms 节拍数 ≠ 毫秒"。）
 
 ### 3. 单向依赖
 
 ```text
                       ┌──> Delay（服务层）──> Timer1（硬件层）
                       │        不回调            不认识 Delay
+                      ├──> Timer0节拍（硬件层）──> 10ms ISR + tick 计数
+                      │        供 KEY / 软定时器；与 Music/PWM 争 Timer0
 应用层 main.c ────────┼──> KEY（4 键电平版）──> P1.4~P1.7（直接寄存器）
                       │        电平扫描，不认识 Delay，也不认识 main
                       ├──> KEY（单键版）──> P1.0 + 10ms 调用节拍
@@ -295,18 +314,20 @@ void          PWM_SetPulseUs(unsigned int pulse_us); /* PWM.h：高电平脉宽 
 
 ### 4. 厚模块 vs 薄模块：允许合并层次
 
-| | **Delay**（厚模块） | **KEY·4键电平**（薄模块） | **KEY·单键**（薄 · 有状态） | **KEY·4键事件**（中厚 · 事件） | **LED·16灯**（薄模块） | **LED·2灯**（薄模块） | **Music**（中厚模块） | **ADC0808**（中厚 · 时序型） | **PWM**（中厚 · 自带硬件） |
-|---|---|---|---|---|---|---|---|---|---|
-| 是否依赖其他模块 | 是，依赖 Timer1 节拍 | 否，自给自足 | 否，但需 10ms 调用节拍 | 否，但需 `elapsed_ms` 时基 | 否，自给自足 | 否，自给自足 | 是，仅 `PlaySong` 依赖 Delay | 是，Timer1（节拍 + 时钟），且时钟必须由 ISR 翻转引脚 | 否（自带 Timer0.c/h；需 `Board.h`） |
-| 是否操作寄存器 | **完全不操作**（纯算法） | 直接读 `P1_4~P1_7` | 读 `P1_0`（`sbit`） | 读 `P3_2~P3_5` | 直接写 `P0`、`P2` 整口 | 直接写 `P0_0` / `P0_3`（`sbit`） | 自带 TMOD 配置 + Timer0 ISR + `P3_7` 翻转 | 整口读 `P1` + 写 `P2_4~P2_7`；引脚宏全在 `Board.h` | 配 TMOD/TH0/TL0/PT0 + 翻转 `P3_0` |
-| 硬件绑定点 | 收敛在 `Timer1_GetTick()` 这一个函数名 | 收敛在顶部 4 行 `#define` | 收敛在 1 行 `sbit` + 1 个消抖次数宏 | 收敛在 4 行 `#define` + 3 个时间/键数宏 | 收敛在两张图案表 + 函数内两行赋值 | 收敛在 2 行 `sbit` + 2 个掩码宏 | 收敛在 `SPEAKER` 宏 + 初值表 + 一个 ISR | 收敛在 `Board.h` 的 5 行宏 + 六步时序 | 收敛在 `Board.h` 的 `PWM_OUT` + 周期宏 + 一个 ISR |
-| 分层是否完整 | 服务层 / 硬件层严格分离 | 两层合并（模块太薄，分开反而累赘） | 两层合并，但保留 2B 状态（`stable_cnt` / `pressed`） | 两层合并，保留约 27B 状态 + 3 个事件位图 | 两层合并，且多一层"数据表"间接 | 两层合并，无状态 | 服务层 + 自带硬件层（有状态、有 ISR，不宜再拆） | 服务层 + 外部硬件层（Timer1 ISR 供时钟），契约写在 `.h`、时序写在 README | 服务层 + 自带硬件层（Timer0 初始化 + 边沿 ISR，高优先级） |
+| | **Delay**（厚模块） | **Timer0节拍**（硬件层） | **KEY·4键电平**（薄模块） | **KEY·单键**（薄 · 有状态） | **KEY·4键事件**（中厚 · 事件） | **LED·16灯**（薄模块） | **LED·2灯**（薄模块） | **Music**（中厚模块） | **ADC0808**（中厚 · 时序型） | **PWM**（中厚 · 自带硬件） |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 是否依赖其他模块 | 是，依赖 Timer1 节拍 | 否 | 否，自给自足 | 否，但需 10ms 调用节拍 | 否，但需 `elapsed_ms` 时基 | 否，自给自足 | 否，自给自足 | 是，仅 `PlaySong` 依赖 Delay | 是，Timer1（节拍 + 时钟），且时钟必须由 ISR 翻转引脚 | 否（自带 Timer0.c/h；需 `Board.h`） |
+| 是否操作寄存器 | **完全不操作**（纯算法） | 配 TMOD/TH0/TL0/ET0/EA | 直接读 `P1_4~P1_7` | 读 `P1_0`（`sbit`） | 读 `P3_2~P3_5` | 直接写 `P0`、`P2` 整口 | 直接写 `P0_0` / `P0_3`（`sbit`） | 自带 TMOD 配置 + Timer0 ISR + `P3_7` 翻转 | 整口读 `P1` + 写 `P2_4~P2_7`；引脚宏全在 `Board.h` | 配 TMOD/TH0/TL0/PT0 + 翻转 `P3_0` |
+| 硬件绑定点 | 收敛在 `Timer1_GetTick()` 这一个函数名 | 收敛在重装宏 + 一个 ISR | 收敛在顶部 4 行 `#define` | 收敛在 1 行 `sbit` + 1 个消抖次数宏 | 收敛在 4 行 `#define` + 3 个时间/键数宏 | 收敛在两张图案表 + 函数内两行赋值 | 收敛在 2 行 `sbit` + 2 个掩码宏 | 收敛在 `SPEAKER` 宏 + 初值表 + 一个 ISR | 收敛在 `Board.h` 的 5 行宏 + 六步时序 | 收敛在 `Board.h` 的 `PWM_OUT` + 周期宏 + 一个 ISR |
+| 分层是否完整 | 服务层 / 硬件层严格分离 | 纯硬件层（无业务、无状态机） | 两层合并（模块太薄，分开反而累赘） | 两层合并，但保留 2B 状态（`stable_cnt` / `pressed`） | 两层合并，保留约 27B 状态 + 3 个事件位图 | 两层合并，且多一层"数据表"间接 | 两层合并，无状态 | 服务层 + 自带硬件层（有状态、有 ISR，不宜再拆） | 服务层 + 外部硬件层（Timer1 ISR 供时钟），契约写在 `.h`、时序写在 README | 服务层 + 自带硬件层（Timer0 初始化 + 边沿 ISR，高优先级） |
+
+`Timer0.c` 是仓库里第一个**纯时基模块**：不占 I/O、不做业务，只提供 10ms 节拍和"取走增量"的接口。它补上了单键 KEY 注释里一直提到的"Timer0 10ms 模块"，也把 Timer0 的争用摆到明面上——**节拍与 Music/PWM（二者不同时用）只能二选一**。详见 [Timer0 README](./Timer0模块_11.0592MHz_10ms节拍/README.md)。
 
 `KEY.c`（4 键电平版）同时扮演服务层和硬件层，按纯粹的分层原则它应该再拆一层（例如 `GPIO_ReadPort1()`）。但对于只有十几行、没有初始化、没有状态的模块，**强行拆层只会增加文件数量，不会增加可维护性**。判断标准是：*硬件绑定点是否收敛在一处、是否能一眼改完*。模块变厚（要加消抖、边沿检测、矩阵扫描）时，再把引脚读写下沉到独立的 GPIO 层也不迟 —— 详见 [KEY README 的扩展路线](./KEY模块_P1.4~P1.7_按下为低/README.md)。
 
 `KEY.c`（单键版）是同一个外设的另一种模块形态：**有状态、时间驱动**。它把消抖从调用者的 `DelayMs` 里搬进模块内部的连续采样计数，把"按下"从电平翻译成一次性事件。代价是**调用契约变严** —— 必须每 10ms 调一次，周期变了消抖时间就变。它也是仓库里第一个"行为依赖调用节拍"的模块：接口没变复杂，但对调用时机提出了硬要求 —— 详见 [KEY 单键 README](./KEY模块_P1.0_单键定时消抖事件/README.md)。
 
-`KEY.c`（4 键事件版）是第三个 KEY 形态，也是仓库里第一个**时间参数化**模块：它不规定调用周期，只要求调用者把"经过了多少毫秒"传进来。消抖/长按以毫秒累积，所以主循环快慢变化不会改变"毫秒数"（精度随周期，误差上限一个周期）；代价是调用者要提供 `elapsed_ms`（原生 `Timer0_TakeTick()`），并且事件读取要按 Down/Long/Up 分别处理。它还把 KEY 从 P1 挪到 P3.2~P3.5，第一次让 KEY 与 ADC 的 P1 总线不再冲突 —— 详见 [KEY 4键事件 README](./KEY模块_P3.2~P3.5_4键定时消抖事件/README.md)。
+`KEY.c`（4 键事件版）是第三个 KEY 形态，也是仓库里第一个**时间参数化**模块：它不规定调用周期，只要求调用者把"经过了多少毫秒"传进来。消抖/长按以毫秒累积，所以主循环快慢变化不会改变"毫秒数"（精度随周期，误差上限一个周期）；代价是调用者要提供 `elapsed_ms`（原生 `Timer0_TakeTicks() × 10`），并且事件读取要按 Down/Long/Up 分别处理。它还把 KEY 从 P1 挪到 P3.2~P3.5，第一次让 KEY 与 ADC 的 P1 总线不再冲突 —— 详见 [KEY 4键事件 README](./KEY模块_P3.2~P3.5_4键定时消抖事件/README.md)。
 
 `LED.c`（16 灯版）是薄模块的另一种形态：它把"新图案"从**改代码**变成**改数据** —— 显示逻辑（两行整口赋值）永远不变，图案全部长在两张 `code` 表里，加一种图案只是表尾各添一个字节。数据驱动让"薄"和"可扩展"不再矛盾，越界保护则收敛成统一出口（越界一律回退全灭）—— 详见 [LED README](./LED模块_P0P2_低电平点亮/README.md)。
 
@@ -396,12 +417,12 @@ void main()
 
 ## 三、贡献模板的规范（供后续新增模块参考）
 
-- 一个模块一个目录：一对 `.c/.h` **+ 一份模块级 `README.md`**（写清实现解析、移植指南、扩展路线、资源占用、使用边界，可参照现有九个模块目录的 README —— KEY 三个、LED 两个互斥变体）；
+- 一个模块一个目录：一对 `.c/.h` **+ 一份模块级 `README.md`**（写清实现解析、移植指南、扩展路线、资源占用、使用边界，可参照现有十个模块目录的 README —— KEY 三个、LED 两个互斥变体）；
 - 目录名沿用 `功能_外设或引脚_特性` 格式；
 - `.h` 中写清**前置条件**（如"须先 Init"、"EA 由 main 开"）、**资源占用**与**调用周期**（如单键 KEY 的"每 10ms 调一次"）；
 - **硬件绑定点必须收敛**：要么只出现在硬件配置层（如 Delay 只认 `Timer1_GetTick()` 一个函数名），要么集中在文件顶部连续的几行 `#define`（如 KEY 的 4 行引脚定义）、一两处数据表 + 赋值（如 LED 的两张图案表 + 两行整口写）、一张初值表 + 一个自带 ISR（如 Music 的 `SPEAKER` 宏 + `NoteReload` 表）、1~2 行 `sbit`（如单键 KEY 的 P1.0 / 2 灯 LED 的 P0.0+P0.3），或收进板级配置头 `Board.h`（如 ADC 的 5 行引脚宏，模块与 Timer1 ISR 共用同一份定义）；服务层其余代码不得出现寄存器名；
 - **同一外设的多个变体必须声明互斥**：如 KEY 的 4 键电平版 / 单键版 / 4 键事件版共用 `KEY.c/.h` 与 `__KEY_H__`，LED 的 16 灯版 / 2 灯版共用 `LED.c/.h` 与 `__LED_H__`；同一工程只能各选一个，要共存必须先重命名文件与保护宏。变体不是"多一个模块"，是"同一模块的另一种取舍"；
-- **一个定时器只能有一个硬件层主人**：Music 和 PWM 都自带 Timer0 初始化 + ISR，不能同时加入一个工程；必须二选一，或把其中一个迁到 Timer2。两个模块都"自带硬件层"时，冲突不再只是引脚，而是**中断向量**；
+- **一个定时器只能有一个硬件层主人**：Timer0 节拍、Music、PWM 都实现 Timer0 初始化 + ISR（PWM 还自带同名 `Timer0.c/.h`），同一工程不能同时编译两个 Timer0 ISR；不过 **Music 与 PWM 本身不会同时使用**，所以任一时刻只需在"节拍"与"Music/PWM 之一"之间二选一。两个模块都"自带硬件层"时，冲突不再只是引脚，而是**中断向量**；
 - **有状态的模块要把状态和契约写清**：`static` 变量多少字节、谁在什么时候调用、调用周期变了会怎样（单键版看调用周期，4 键事件版看 `elapsed_ms` 语义）；
 - **事件型模块要写清事件语义**：有几种事件、读取是否清除、多事件同时发生怎么取、未读会不会丢 / 合并（4 键事件版就是典型）；
 - **跨文件共用的硬件信号要写成契约**：像 `ADC_CLK` 这样"模块用它、定时器 ISR 翻转它"的信号，引脚宏进 `Board.h`、时序要求进 README 的移植步骤，不能只活在某一处注释里；
@@ -420,6 +441,6 @@ void main()
 | ADC 多通道 / 更高速率 | `ADC0808模块_多通道_ADD接P3.x` | 3 个 I/O（ADD A/B/C）+ 更高时钟源（Timer2 时钟输出或外部振荡器）；10kHz 软时钟已接近 12MHz 下 ISR 翻转的极限（见 ADC README 步骤 3） |
 | 双击 / 组合键 / 连发 | `KEY模块_4键事件_双击组合键` | 复用 4 键事件版的 `elapsed_ms` 扫描与 Down/Up 位图；长按已由 4 键事件版实现，剩余双击 / 组合键 / 连发 |
 
-> 注意定时器冲突：Timer1 上 Delay、ADC、两个事件版 KEY 的 1ms 时基可以共存（50µs tick ÷20 分频）；Timer0 上 Music、KEY 时基、PWM **只能选一个主人**。
-> 三条路：① PWM 用 Timer0 → Music 迁 Timer2、KEY 时基从 Timer1 ÷20；② Music 用 Timer0 → PWM 迁 Timer2（改寄存器组）、KEY 时基从 Timer1；
-> ③ KEY 时基用 Timer0 → PWM/Music 都得另找。Timer2 只有一个，串口波特率等后续模块也在排队。
+> 注意定时器冲突：Timer1 上 Delay、ADC、两个事件版 KEY 的 1ms 时基可以共存（50µs tick ÷20 分频）；Timer0 上 **Timer0 节拍、Music、PWM 只能选一个主人**。
+> 三条路：① 节拍用 Timer0 → Music/PWM 迁 Timer2（PWM 也可暂不加入）；② Music 用 Timer0 → 节拍从 Timer1 ÷20、PWM 迁 Timer2；
+> ③ PWM 用 Timer0 → 节拍从 Timer1 ÷20、Music 迁 Timer2。Timer2 只有一个，串口波特率等后续模块也在排队。

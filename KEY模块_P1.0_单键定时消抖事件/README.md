@@ -11,7 +11,7 @@
 | 对外接口 | `void KEY_Init(void)` —— P1.0 配置为输入、清状态；`unsigned char KEY_Scan(void)` —— **每 10ms 调一次**，返回 `1` 表示检测到一次新的按下，其余返回 `0` |
 | 占用引脚 | **P1.0**（DIP40 第 1 脚）；K1 一端接 P1.0、另一端接 GND，**低电平 = 按下**；P1 有内部上拉，无需外接电阻 |
 | 占用片上资源 | 无定时器 / 无中断；**2B RAM**（`stable_cnt` + `pressed`）+ 约 100B ROM |
-| 依赖 | 无（仅 `REGX51.H`），但**必须由外部 10ms 节拍驱动**（原生搭配 **Timer0 10ms 中断**，每 10ms 调用一次）—— 本模块不自带定时器 |
+| 依赖 | 无（仅 `REGX51.H`），但**必须由外部 10ms 节拍驱动**（原生搭配 [Timer0模块_11.0592MHz_10ms节拍](../Timer0模块_11.0592MHz_10ms节拍/README.md) 的 `Timer0_TakeTicks()`，10ms/个，每 tick 调一次）—— 本模块不自带定时器 |
 | 前置条件 | ① 先 `KEY_Init()`；② **调用周期严格 10ms**（周期变了消抖时间跟着变）；③ 函数内不要加软件延时；④ 不要同时在主循环和中断里调用 |
 | 事件语义 | **按下事件**，不是电平：确认按下后返回一次 `1`；按住不再返回；松开后重新武装，再按才会再报 |
 | 互斥提醒 | 与 4 键扫描版共用 `KEY.c/.h` 文件名和 `__KEY_H__` 保护宏，**同一工程只能选一个**（见步骤 5） |
@@ -191,63 +191,40 @@ unsigned char KEY_Scan(void)
 
 ## 三、移植指南（怎么修改一下就能套用）
 
-### 步骤 1：拷文件 + 补齐 10ms 节拍（最关键的一步）
+### 步骤 1：拷文件 + 接入 Timer0 节拍（最关键的一步）
 
-把 `KEY.c/.h` 拖进工程。本模块**不自带定时器**，你必须提供一个**稳定、常驻的 10ms 调用点**。两种常见接法：
-
-**接法 A：10ms 标志 + 主循环调用（推荐，中断最短）**
+把 `KEY.c/.h` 拖进工程。本模块**不自带定时器**，必须有一个**稳定、常驻的 10ms 调用点**。仓库的 [Timer0模块_11.0592MHz_10ms节拍](../Timer0模块_11.0592MHz_10ms节拍/README.md) 就是干这个的：
 
 ```c
-/* 你的 Timer0 10ms 节拍模块里： */
-volatile unsigned char tick10ms = 0;
+#include "Timer0.h"
+#include "KEY.h"
 
-void Timer0_ISR(void) interrupt 1    /* Timer0 10ms 中断 */
-{
-    /* ...重装初值... */
-    tick10ms = 1;
-}
-
-/* main.c */
 void main(void)
 {
+    Timer0_Init();          /* 10ms 节拍，内部已开 EA */
     KEY_Init();
+
     while (1)
     {
-        if (tick10ms)
+        unsigned char n = Timer0_TakeTicks();   /* 0、1、2… 个 10ms */
+        while (n--)
         {
-            tick10ms = 0;            /* 先清标志，保证 10ms 一次 */
-            if (KEY_Scan())          /* 返回 1 = 一次新的按下 */
+            if (KEY_Scan())     /* 每个 tick 扫一次，20ms 消抖 */
             {
-                /* 事件处理：计数、切换开关、进菜单…… */
+                /* 一次新的按下 */
             }
         }
     }
 }
 ```
 
-**接法 B：在 10ms 中断里直接调用并锁存事件（ISR 里只做最少的事）**
+**必须 `while (n--)` 补做**：主程序来晚时 `n` 可能是 2，只扫一次会让消抖时间变长。
 
-```c
-volatile unsigned char keyEvent = 0;
+> **不要自己再写一个 `Timer0_ISR`** —— 仓库的 Timer0 模块已经有 `Timer0_Routine(void) interrupt 1`；重复定义会编译冲突。
 
-void Timer0_ISR(void) interrupt 1
-{
-    /* ...重装初值... */
-    if (KEY_Scan()) keyEvent = 1;    /* 只置标志，业务放主循环 */
-}
-```
-
-> **不要在主循环和中断里同时调用 `KEY_Scan()`** —— 它会读写同一组 `static` 状态，两个上下文并发调用会让消抖计数错乱。
-
-> 若 Timer0 节拍源在独立的 `Timer0.c` 里，`tick10ms` / `keyEvent` 要在那边 `extern` 声明。`unsigned char` 的读写在 8051 上是原子的，标志变量不需要额外加锁。
-
-**10ms 节拍就用 Timer0**：本模块的原生搭档是 **Timer0 的 10ms 定时中断**（也就是源码注释里的"Timer0 10ms 模块"）。Timer0 配成 10ms 周期中断，在中断里置 `tick10ms`，或在 ISR 里直接调 `KEY_Scan()` 并锁存事件，两种接法都可以。
-
-> **和本仓库 Music 模块的冲突**：Music 也用 Timer0 发声。两者同场时，Timer0 只能二选一：
-> - **让 Music 让位**：把 Music 的发声迁到 Timer2（见 [Music README](../Music模块_P3.7扬声器_12MHz方波发声/README.md) 的「定时器让位」），Timer0 留给 10ms 节拍；
-> - **让 10ms 让位**：Timer0 留给 Music，把 10ms 并进 Timer1 已有的 50µs tick（÷200 分频），不占 Timer0/Timer2。
+> **Timer0 与 Music/PWM 的冲突**：Timer0 节拍模块、Music、PWM 同中断向量（PWM 还自带同名 `Timer0.c/.h`），只能选一个。用节拍模块时 Music/PWM 要迁 Timer2 或暂不加入；不用节拍模块时，10ms 可从 Timer1 的 50µs tick ÷200 分频。
 >
-> 另外，Music 的 Timer0 在静音时 `TR0=0` 会停表 —— **它自己不能兼任系统 10ms 节拍**。冲突只在"同场"时存在；单用本模块时，Timer0 就是它的原生节拍源。
+> 另外，Music 的 Timer0 在静音时 `TR0=0` 会停表 —— 它自己不能兼任系统 10ms 节拍。
 
 选择原则：**节拍源必须一直跑**（`TR` 不能停），且抖动要小。
 
@@ -481,16 +458,16 @@ if (KEY_Scan())
 
 ### 4.6 统一系统节拍：一个 10ms 喂多个模块
 
-如果工程里还有数码管扫描、软件定时器、蜂鸣器节奏等也需要 10ms，不要让每个模块各配一个定时器 —— 做一个 10ms 系统节拍，在主循环里分发给所有"需要周期调用"的模块：
+如果工程里还有数码管扫描、软件定时器、蜂鸣器节奏等也需要 10ms，不要让每个模块各配一个定时器 —— 直接用仓库的 [Timer0 节拍模块](../Timer0模块_11.0592MHz_10ms节拍/README.md)，在主循环里分发给所有"需要周期调用"的模块：
 
 ```c
-/* main.c */
-if (tick10ms)
+/* main.c：一个 10ms 节拍，分发给多个任务 */
+n = Timer0_TakeTicks();
+while (n--)
 {
-    tick10ms = 0;
-    keyEvent   = KEY_Scan();       /* 单键消抖 */
-    Nixie_Scan();                  /* 数码管扫一位 */
-    SoftTimer_Tick();              /* 软件定时器 */
+    if (KEY_Scan()) keyEvent = 1;   /* 单键消抖 */
+    Nixie_Scan();                   /* 数码管扫一位 */
+    SoftTimer_Tick();               /* 软件定时器 */
 }
 ```
 
@@ -503,14 +480,14 @@ if (tick10ms)
 | 资源 | 占用情况 |
 |------|----------|
 | I/O | **P1.0** × 1（DIP40 第 1 脚），低电平 = 按下；P1 内部上拉，无需外部电阻 |
-| 定时器 | **不占用**（但需要外部 10ms 调用节拍：原生 **Timer0 10ms 中断**） |
+| 定时器 | **不占用**（但需要外部 10ms 调用节拍：原生 **Timer0 节拍模块**） |
 | 中断 | **不占用** |
 | RAM | **2B**（`stable_cnt` + `pressed`，`static`） |
 | ROM | 约 100B（扫描 + 初始化，视编译器优化） |
 | CPU | 每次调用几条指令，10ms 一次，开销可忽略；**永不阻塞** |
 | 复用引脚 | P1.0 = Timer2 的 T2（Timer2 用内部时钟时不冲突） |
 
-与其他模块同时使用：单键 KEY 只占 P1.0，不占定时器和中断 —— 它是仓库里**资源最轻**的模块之一。但它有两个"隐性占用"：**一个 10ms 调用节拍**（原生 Timer0 10ms 中断；Timer0 被 Music 占用时让位或从 ADC tick 分频），以及**与 4 键版互斥的文件名**。完整冲突表见仓库根 README「硬件资源速记」。
+与其他模块同时使用：单键 KEY 只占 P1.0，不占定时器和中断 —— 它是仓库里**资源最轻**的模块之一。但它有两个"隐性占用"：**一个 10ms 调用节拍**（原生 Timer0 节拍模块；Timer0 被 Music/PWM 占用时从 Timer1 的 50µs tick ÷200 分频），以及**与 4 键版互斥的文件名**。完整冲突表见仓库根 README「硬件资源速记」。
 
 ---
 

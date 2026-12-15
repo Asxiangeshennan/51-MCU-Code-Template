@@ -415,7 +415,7 @@ ADC 采样 → PID/阈值 → PWM 脉宽，就是最简单的闭环（温控、�
 
 ## 六、使用边界（防坑清单）
 
-1. **Timer0 只能有一个主人**：Music 也占 Timer0，两个事件版 KEY 的毫秒时基也默认来自 Timer0；同场时三选一/让位（见步骤 1 与根 README 冲突表）。
+1. **Timer0 只能有一个主人**：Music 也占 Timer0，两个事件版 KEY 的毫秒时基也默认来自 Timer0；Music 与 PWM 本身不同时使用，所以实际是"PWM 或 Music"与"KEY 时基"之间的二选一/让位（见步骤 1 与根 README 冲突表）。
 2. **P3.0 是 RXD / 下载脚**：PWM 持续翻转可能干扰 STC 冷启动下载。下载时先让 PWM 停（不调 `PWM_Init` 或把 `PWM_OUT` 改脚），或改用其他引脚。
 3. **EA 由 main 最后打开**：`PWM_Init()` 只开 ET0，不开 EA；忘了 `EA=1` 就永远没有 PWM 输出，且没有任何报错。
 4. **不要在 ISR 里调 `PWM_SetPulseUs()`**：它会关 EA 写 16 位变量；在 ISR 里关中断会破坏 PWM 自己的边沿时序。
