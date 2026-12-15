@@ -11,7 +11,7 @@
 | 对外接口 | `void Key_Scan(unsigned int elapsed_ms)` —— 每轮主循环调一次，传入距上次调用的毫秒数；`unsigned char Key_GetDown(void)` / `Key_GetLong(void)` / `Key_GetUp(void)` —— 取走一个事件，返回键号 1~4，无事件返回 0 |
 | 占用引脚 | **P3.2~P3.5**（DIP40 第 12~15 脚），K1~K4 另一端接 GND，**低电平 = 按下**；P3 有内部上拉，无需外接电阻 |
 | 占用片上资源 | 无定时器 / 无中断；**约 27B RAM**（4 键 × 4 组状态 + 3 个事件位图）+ 约 1KB ROM |
-| 依赖 | **无代码依赖**（`KEY.c` 不调用任何外部函数）；调用者需提供 `elapsed_ms`（原生写法：`Timer0_TakeTicks() × 10`，10ms 节拍换算成毫秒） |
+| 依赖 | **无代码依赖**（`KEY.c` 不调用任何外部函数）；调用者需提供 `elapsed_ms`（12MHz 1ms 版：`Timer0_TakeTick()` 直接是毫秒；11.0592MHz 10ms 版：`Timer0_TakeTicks() × 10`） |
 | 前置条件 | ① 每轮主循环调一次 `Key_Scan()`；② `elapsed_ms` = **距上次调用经过的毫秒数**（差值法，回绕正确），不是绝对时间；③ 建议调用周期 1~5ms，10ms 为上限（精度受周期限制）；④ 上电默认全部释放，无需 Init |
 | 事件语义 | **短按** = `GetDown` + `GetUp` 各一次；**长按** = `GetDown` + `GetLong` + `GetUp` 各一次（按住满 1000ms 只报一次长按） |
 | 互斥提醒 | 与 4 键电平版、单键事件版共用 `KEY.c/.h` 与 `__KEY_H__`，**三个版本只能选一个**（见步骤 5） |
@@ -52,8 +52,8 @@ GND ─────────────────────────�
 单键版的契约是"每 10ms 调一次"——周期变了，消抖时间就变。本模块换了个思路：**不规定调用周期，只要求你告诉我"距上次调用过了多少毫秒"**。
 
 ```c
-/* 仓库 Timer0 模块返回 10ms 节拍数，×10 得毫秒 */
-unsigned int elapsed = (unsigned int)Timer0_TakeTicks() * 10U;
+/* 12MHz 1ms 版：Timer0_TakeTick() 直接返回毫秒 */
+unsigned int elapsed = Timer0_TakeTick();
 Key_Scan(elapsed);
 ```
 
@@ -64,7 +64,7 @@ cand_ms += elapsed_ms;
 if (cand_ms >= KEY_DEBOUNCE_MS) { 确认翻转; cand_ms = 0; }
 ```
 
-好处是：消抖窗口按毫秒计，不再随"调用次数"漂移；但**精度受调用周期限制** —— `elapsed_ms` 覆盖的是整个调用间隔，按键若在间隔中途变化，模块会把整段间隔都记到新电平上，所以消抖窗口可能偏短。周期越短越准，建议 1~5ms，10ms 是上限（误差可达一个周期）。代价是调用者要提供"经过了多少毫秒"——这正是 Timer0 节拍模块（再 ×10 换算）的角色。
+好处是：消抖窗口按毫秒计，不再随"调用次数"漂移；但**精度受调用周期限制** —— `elapsed_ms` 覆盖的是整个调用间隔，按键若在间隔中途变化，模块会把整段间隔都记到新电平上，所以消抖窗口可能偏短。周期越短越准，建议 1~5ms，10ms 是上限（误差可达一个周期）。代价是调用者要提供"经过了多少毫秒"——这正是 Timer0 节拍模块的角色：12MHz 1ms 版直接给毫秒，11.0592MHz 10ms 版 ×10 换算。
 
 ### 1.3 每个键独立的状态机
 
@@ -276,7 +276,7 @@ unsigned char Key_GetUp(void)   { return TakeEvent(&ev_up);   }
 
 核心是"**一个 O(4) 的扫描 + 三个位图**"，没有延时、没有外部调用。七个设计点值得展开。
 
-> 源码注释里的 `Timer0_TakeTick()` 是单数、毫秒语义；仓库实际 Timer0 模块叫 `Timer0_TakeTicks()`（10ms 节拍）。按步骤 1 做 ×10 换算即可，`KEY.c` 本身不需要改。
+> 源码注释里的 `Timer0_TakeTick()` 正是 12MHz 1ms 版模块的接口（直接返回毫秒）；若用 11.0592MHz 10ms 版，则是 `Timer0_TakeTicks()`，要 ×10 或逐 tick 调用。`KEY.c` 本身不需要改。
 
 **① `elapsed_ms` 参数化：模块不碰定时器。** `KEY.c` 里没有 Timer0 函数的调用，时间由 `Key_Scan()` 的形参传进来。这让模块**零代码依赖**、可单独测试，也让"调用周期"从契约变成参数——主循环快慢变了，消抖和长按的毫秒数仍然对。
 
@@ -298,31 +298,19 @@ unsigned char Key_GetUp(void)   { return TakeEvent(&ev_up);   }
 
 ### 步骤 1：拷文件 + 提供 elapsed_ms（最关键的一步）
 
-把 `KEY.c/.h` 拖进工程。本模块**不调用任何定时器函数**，但调用者必须在每轮主循环告诉它"过了多少毫秒"。
+把 `KEY.c/.h` 拖进工程。本模块**不调用任何定时器函数**，但调用者必须在每轮主循环告诉它"过了多少毫秒"。仓库有两个 Timer0 节拍变体，任选其一：
 
-仓库的 Timer0 节拍模块提供的是 **10ms 节拍数**：
-
-```c
-void          Timer0_Init(void);          /* 10ms 节拍启动 */
-unsigned char Timer0_TakeTicks(void);     /* 返回自上次调用以来新增的 10ms 节拍数 */
-```
-
-所以 `Key_Scan()` 的毫秒参数要换算：
+**方案 A（12MHz，原生匹配）：Timer0·1ms 版**
 
 ```c
-/* 仓库 Timer0 模块返回 10ms 节拍数，×10 得毫秒 */
-unsigned int elapsed = (unsigned int)Timer0_TakeTicks() * 10U;
-Key_Scan(elapsed);
+void         Timer0_Init(void);          /* 1ms 节拍启动 */
+unsigned int Timer0_TakeTick(void);      /* 取走本轮毫秒数（清零） */
 ```
-
-或者每来一个 tick 调一次：
 
 ```c
-unsigned char n = Timer0_TakeTicks();
-while (n--) Key_Scan(10);      /* 每个 tick 代表 10ms */
+/* 返回值就是毫秒，直接传给 Key_Scan —— 与源码注释的原生写法一致 */
+Key_Scan(Timer0_TakeTick());
 ```
-
-**不要写 `Key_Scan(Timer0_TakeTicks())`** —— 把 1 个 10ms 当成 1ms，消抖 10ms 变 100ms、长按 1000ms 变 10s。
 
 标准主循环：
 
@@ -330,14 +318,12 @@ while (n--) Key_Scan(10);      /* 每个 tick 代表 10ms */
 void main(void)
 {
     unsigned char k;
-    unsigned int elapsed;
 
-    Timer0_Init();                 /* 10ms 节拍，Timer0_Init 内已开 EA */
+    Timer0_Init();                 /* 1ms 节拍，Timer0_Init 内已开 EA */
 
     while (1)
     {
-        elapsed = (unsigned int)Timer0_TakeTicks() * 10U;
-        if (elapsed) Key_Scan(elapsed);
+        Key_Scan(Timer0_TakeTick());   /* 每轮一次，传入经过的 ms */
 
         while ((k = Key_GetDown()) != 0) { /* 处理按下 */ }
         while ((k = Key_GetLong()) != 0) { /* 处理长按 */ }
@@ -346,9 +332,29 @@ void main(void)
 }
 ```
 
-> **Timer0 与 Music/PWM 冲突**：Timer0 节拍模块、Music、PWM 同中断向量（PWM 还自带同名 `Timer0.c/.h`），只能选一个。用节拍模块时 Music/PWM 要迁 Timer2 或暂不加入；不用节拍模块时，1ms 可从 Timer1 的 50µs tick ÷20 分频。
+**方案 B（11.0592MHz）：Timer0·10ms 版**
+
+```c
+void          Timer0_Init(void);          /* 10ms 节拍启动 */
+unsigned char Timer0_TakeTicks(void);     /* 返回自上次调用以来新增的 10ms 节拍数 */
+```
+
+`Key_Scan()` 要毫秒，10ms 节拍数必须换算：
+
+```c
+/* ×10 得毫秒 */
+Key_Scan((unsigned int)Timer0_TakeTicks() * 10U);
+
+/* 或每个 tick 调一次 */
+unsigned char n = Timer0_TakeTicks();
+while (n--) Key_Scan(10);
+```
+
+**不要写 `Key_Scan(Timer0_TakeTicks())`** —— 把 1 个 10ms 当成 1ms，消抖 10ms 变 100ms、长按 1000ms 变 10s。
+
+> **Timer0 与 Music/PWM 冲突**：两个节拍变体、Music、PWM 同中断向量（PWM 与两个节拍模块都自带同名 `Timer0.c/.h`），只能选一个。用节拍模块时 Music/PWM 当前项目不加入（或把其中一个迁 Timer2）；不用节拍模块时，1ms 可从 Timer1 的 50µs tick ÷20 分频。
 >
-> 源码注释里写的是 `Timer0_TakeTick()`（单数、毫秒）；仓库实际模块是 `Timer0_TakeTicks()`（10ms 节拍）。按上面的 ×10 换算即可。
+> 源码注释里的 `Timer0_TakeTick()` 正是 12MHz 1ms 版的接口（直接返回毫秒）；若用 11.0592MHz 10ms 版，则按方案 B 换算。
 
 ### 步骤 2：换引脚 / 裁剪键数
 

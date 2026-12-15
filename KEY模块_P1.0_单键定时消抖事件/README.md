@@ -11,7 +11,7 @@
 | 对外接口 | `void KEY_Init(void)` —— P1.0 配置为输入、清状态；`unsigned char KEY_Scan(void)` —— **每 10ms 调一次**，返回 `1` 表示检测到一次新的按下，其余返回 `0` |
 | 占用引脚 | **P1.0**（DIP40 第 1 脚）；K1 一端接 P1.0、另一端接 GND，**低电平 = 按下**；P1 有内部上拉，无需外接电阻 |
 | 占用片上资源 | 无定时器 / 无中断；**2B RAM**（`stable_cnt` + `pressed`）+ 约 100B ROM |
-| 依赖 | 无（仅 `REGX51.H`），但**必须由外部 10ms 节拍驱动**（原生搭配 [Timer0模块_11.0592MHz_10ms节拍](../Timer0模块_11.0592MHz_10ms节拍/README.md) 的 `Timer0_TakeTicks()`，10ms/个，每 tick 调一次）—— 本模块不自带定时器 |
+| 依赖 | 无（仅 `REGX51.H`），但**必须由外部 10ms 节拍驱动**（原生搭配 [Timer0模块_11.0592MHz_10ms节拍](../Timer0模块_11.0592MHz_10ms节拍/README.md) 的 `Timer0_TakeTicks()`，10ms/个，每 tick 调一次；若用 12MHz 1ms 版则 ÷10）—— 本模块不自带定时器 |
 | 前置条件 | ① 先 `KEY_Init()`；② **调用周期严格 10ms**（周期变了消抖时间跟着变）；③ 函数内不要加软件延时；④ 不要同时在主循环和中断里调用 |
 | 事件语义 | **按下事件**，不是电平：确认按下后返回一次 `1`；按住不再返回；松开后重新武装，再按才会再报 |
 | 互斥提醒 | 与 4 键扫描版共用 `KEY.c/.h` 文件名和 `__KEY_H__` 保护宏，**同一工程只能选一个**（见步骤 5） |
@@ -220,9 +220,11 @@ void main(void)
 
 **必须 `while (n--)` 补做**：主程序来晚时 `n` 可能是 2，只扫一次会让消抖时间变长。
 
-> **不要自己再写一个 `Timer0_ISR`** —— 仓库的 Timer0 模块已经有 `Timer0_Routine(void) interrupt 1`；重复定义会编译冲突。
+> 若用 **12MHz 1ms 版**（[Timer0模块_12MHz_1ms节拍](../Timer0模块_12MHz_1ms节拍/README.md)）：`Timer0_TakeTick()` 返回的是毫秒，不能直接当 10ms 用——每累计 10 个 tick 调一次 `KEY_Scan()`（示例见该 README 4.3）。
 
-> **Timer0 与 Music/PWM 的冲突**：Timer0 节拍模块、Music、PWM 同中断向量（PWM 还自带同名 `Timer0.c/.h`），只能选一个。用节拍模块时 Music/PWM 要迁 Timer2 或暂不加入；不用节拍模块时，10ms 可从 Timer1 的 50µs tick ÷200 分频。
+> **不要自己再写一个 `Timer0_ISR`** —— 仓库的 Timer0 节拍模块已经有 `Timer0_Routine(void) interrupt 1`；重复定义会编译冲突。
+
+> **Timer0 与 Music/PWM 的冲突**：两个节拍变体（10ms/1ms 二选一）、Music、PWM 同中断向量（PWM 与两个节拍模块都自带同名 `Timer0.c/.h`），只能选一个。用节拍模块时 Music/PWM 当前项目不加入（或把其中一个迁 Timer2）；不用节拍模块时，10ms 可从 Timer1 的 50µs tick ÷200 分频。
 >
 > 另外，Music 的 Timer0 在静音时 `TR0=0` 会停表 —— 它自己不能兼任系统 10ms 节拍。
 
