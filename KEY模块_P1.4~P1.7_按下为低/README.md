@@ -268,7 +268,7 @@ while (1)
 
 ### 4.3 非阻塞定时扫描（主循环不卡）
 
-阻塞消抖会让主循环每按一次键就停 20ms，数码管会闪、串口可能丢数据。产品级的做法是**定时采样 + 两次一致**，全程不用任何阻塞延时（需要毫秒节拍源 `Timer1_GetTick()`，接口要求见 [Delay README](../Delay模块_Timer1节拍驱动_差值毫秒延时/README.md)）：
+阻塞消抖会让主循环每按一次键就停 20ms，数码管会闪、串口可能丢数据。产品级的做法是**定时采样 + 两次一致**，全程不用任何阻塞延时（需要毫秒节拍源 `Timer1_GetTick()`，现由本仓库 [Timer1·1ms 模块](../Timer1模块_12MHz_1ms节拍/README.md) 提供，main 里记得 `EA = 1`；接口要求见 [Delay README](../Delay模块_Timer1节拍驱动_差值毫秒延时/README.md)）：
 
 ```c
 unsigned int tKey = Timer1_GetTick();

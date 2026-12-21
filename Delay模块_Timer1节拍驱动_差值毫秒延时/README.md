@@ -11,11 +11,11 @@
 | 对外接口 | `void DelayMs(unsigned int ms)` —— 阻塞延时约 ms 毫秒 |
 | 占用引脚 | **无**（GPIO 占用为零） |
 | 占用片上资源 | Timer1 + ET1/EA + 约 5B RAM（中断号 3 / 向量 0x1B，由节拍源产生，本模块本体不碰任何寄存器） |
-| 依赖 | `Timer1.h` —— **节拍源不在本仓库中**，需自备定时器模块，只要求两个接口，见下文「节拍源要求与参考实现」 |
+| 依赖 | `Timer1.h` —— 节拍源现由本仓库 **Timer1·1ms 模块**（`Timer1模块_12MHz_1ms节拍/`）原生提供：`Timer1_Init()` + `Timer1_GetTick()`；本模块只认这两个接口，见下文「节拍源要求」 |
 | 前置条件 | **必须先 `Timer1_Init()` 再 `DelayMs()`**，否则节拍不推进、程序卡死（已写进 `Delay.h` 注释） |
 | 上限 | 参数为 `unsigned int`，单次延时 ≤ 65535 ms（≈65.5 s），更长请外层套循环 |
 
-配套模块：[KEY模块_P1.4~P1.7_按下为低](../KEY模块_P1.4~P1.7_按下为低/README.md) —— 按键消抖正是用本模块的 `DelayMs(20)` 实现。
+配套模块：[Timer1模块_12MHz_1ms节拍](../Timer1模块_12MHz_1ms节拍/README.md) —— 本模块的原生节拍源（12MHz、1ms 累计 `Timer1_GetTick()`；**`Timer1_Init()` 只开 ET1，main 必须补 `EA = 1`**）；[KEY模块_P1.4~P1.7_按下为低](../KEY模块_P1.4~P1.7_按下为低/README.md) —— 按键消抖正是用本模块的 `DelayMs(20)` 实现。
 
 ---
 
@@ -55,65 +55,23 @@ void DelayMs(unsigned int ms)
 
 `Delay.c` 里没有 `sfr`、`sbit`、没有任何寄存器操作 —— Keil C51 / SDCC 通吃，天然跨编译器；与具体定时器绑定的地方只有 `Timer1_GetTick()` 这一个函数名（出现两处）。
 
-### 节拍源要求与参考实现（不在本仓库）
+### 节拍源要求（原生配套：Timer1·1ms 模块）
 
 本模块只要求节拍源对外提供两个接口：
 
 ```c
 void Timer1_Init(void);             /* 启动 1ms 节拍 */
-unsigned int Timer1_GetTick(void);  /* 读"开机至今"的毫秒数 */
+unsigned int Timer1_GetTick(void);  /* 读"开机至今"的毫秒数（累计，不清零） */
 ```
 
-12MHz 参考实现（可整段照抄；每行为什么这么写见「六、寄存器速查」）：
+**本仓库的 [Timer1模块_12MHz_1ms节拍](../Timer1模块_12MHz_1ms节拍/README.md) 就是这个节拍源**：Timer1 方式 1、12MHz 下 1ms 中断（重装值 `0xFC18`）、`tick_1ms` 只增不清、`Timer1_GetTick()` 关中断读 16 位快照并**恢复原 EA**。它和早期"参考写法"的一个关键差别：**`Timer1_Init()` 只开 ET1，不碰 `EA`**，main 里必须自己补：
 
 ```c
-/* Timer1.h */
-#ifndef __TIMER1_H__
-#define __TIMER1_H__
-
-void Timer1_Init(void);             /* 启动 1ms 节拍 */
-unsigned int Timer1_GetTick(void);  /* 读"开机至今"的毫秒数 */
-
-#endif
+Timer1_Init();
+EA = 1;             /* ★ 必须：Timer1·1ms 模块的 Timer1_Init() 不碰 EA；漏了 tick 不走、DelayMs 卡死 */
 ```
 
-```c
-/* Timer1.c —— 12MHz 版 */
-#include <REGX52.H>
-#include "Timer1.h"
-
-static unsigned int tick = 0;
-
-#define T1_RELOAD_H 0xFC    /* 65536-1000 = 0xFC18 → 12MHz 下 1ms */
-#define T1_RELOAD_L 0x18
-
-void Timer1_Init(void)
-{
-    TMOD &= 0x0F;           /* 只动 T1 的 4 位，不影响 Timer0 */
-    TMOD |= 0x10;           /* T1 模式 1：16 位定时 */
-    TH1 = T1_RELOAD_H;      /* 进 ISR 前先装好初值 */
-    TL1 = T1_RELOAD_L;
-    ET1 = 1;                /* 允许 T1 中断 */
-    EA  = 1;                /* 开总中断 */
-    TR1 = 1;                /* 启动 */
-}
-
-void Timer1_ISR(void) interrupt 3   /* T1 中断号 3，向量 0x1B */
-{
-    TH1 = T1_RELOAD_H;      /* 模式 1 不会自动重装，必须手动补 */
-    TL1 = T1_RELOAD_L;
-    tick++;                 /* 一个节拍 = 1ms；ISR 越短越好 */
-}
-
-unsigned int Timer1_GetTick(void)
-{
-    unsigned int t;
-    EA = 0;                 /* 16 位变量读写不是原子的，关中断保完整 */
-    t  = tick;
-    EA = 1;
-    return t;
-}
-```
+若工程里已有自己的节拍源，只要提供上面两个接口即可替换，`Delay.c` 一个字都不用改；有两点硬要求：`Timer1_GetTick()` 必须返回**累计值**（差值法依赖它，不能每次取走清零），并且内部要做 16 位读的原子保护（见「六、寄存器速查」）；`Timer1_Init()` 里可以只开 ET1 由 main 开 EA，也可以连 EA 一起开，但必须保证调用 `DelayMs()` 前 `EA = 1`。
 
 ---
 
@@ -166,7 +124,12 @@ C 标准规定：**无符号整数运算永远按模 2^N 进行**（不存在"�
 
 ### 步骤 1：拷文件、加头文件搜索路径
 
-把 `Delay.c/.h` 与你的 `Timer1.c/.h` 一起拖入工程，并在 `Options for Target → C51 → Include Paths` 里加上它们所在的目录。
+把 `Delay.c/.h` 与 [Timer1·1ms 模块](../Timer1模块_12MHz_1ms节拍/README.md) 的 `Timer1.c/.h`（或你自己的同契约节拍源）一起拖入工程，并在 `Options for Target → C51 → Include Paths` 里加上它们所在的目录。`main` 开头：
+
+```c
+Timer1_Init();      /* Timer1·1ms 模块：只开 ET1、TR1=1，不碰 EA */
+EA = 1;             /* ★ 必须：总中断由 main 打开，否则节拍不走、DelayMs 卡死 */
+```
 
 ### 步骤 2：对准节拍源 —— 换定时器只需改两处
 
@@ -300,12 +263,12 @@ unsigned int elapsed = Timer1_GetTick() - start;   // 送数码管显示剩余 m
 
 ## 五、使用边界（防坑清单）
 
-1. **调用顺序**：必须 `Timer1_Init()` 之后再调 `DelayMs()`，否则节拍不推进、程序卡死（已在 `Delay.h` 注释中标明）。
+1. **调用顺序与总中断**：必须 `Timer1_Init()` 之后再调 `DelayMs()`，且 **`EA = 1`**（Timer1·1ms 模块的 `Timer1_Init()` 只开 ET1、不碰 EA；旧参考写法才在 Init 里开 EA）——否则节拍不推进、程序卡死（已在 `Delay.h` 注释中标明）。
 2. **最大延时**：参数为 `unsigned int`，上限 65535 ms（≈65.5 s）；更长请外层套循环或用「非阻塞软定时器」的检查式接口。
 3. **回绕安全的前提**：两次读取之间的间隔不超过一个回绕周期 —— tick 每 65.536 s 回绕一次，只要单次延时 ≤ 65535 ms，就始终成立。
 4. **中断优先级**：节拍 ISR 务必短（只做重装 + 累加），否则 1ms 精度会被长中断破坏；需要重活请放到主循环。
 5. **阻塞语义**：`DelayMs` 期间不响应任务切换；多任务场景请使用「非阻塞软定时器」方案。
-6. **临界区**：读 16 位 `tick` 不是原子操作，读到一半被 ISR 打断会拼出错值（最坏偏差 256 ms 量级，而非 ±1ms）。防护应放在**取数函数内部**（`EA=0` 读完整再 `EA=1`，或"连读两次一致"法，见参考实现）；应用层若需连续读多次 tick（如计算时间戳差）同理。`Delay.c` 的回绕差值算法本身无需额外保护 —— 只要读到的 tick 完整一致，差值法就自动正确。
+6. **临界区**：读 16 位 `tick` 不是原子操作，读到一半被 ISR 打断会拼出错值（最坏偏差 256 ms 量级，而非 ±1ms）。防护应放在**取数函数内部**（`EA=0` 读完整再恢复原 EA，或"连读两次一致"法，见「六、寄存器速查」与 Timer1·1ms 模块）；应用层若需连续读多次 tick（如计算时间戳差）同理。`Delay.c` 的回绕差值算法本身无需额外保护 —— 只要读到的 tick 完整一致，差值法就自动正确。
 
 ---
 
@@ -315,7 +278,7 @@ unsigned int elapsed = Timer1_GetTick() - start;   // 送数码管显示剩余 m
 TMOD &= 0x0F; TMOD |= 0x10;   // T1: 模式1，16位定时（只动高 4 位，不影响 Timer0）
 TH1 = 0xFC; TL1 = 0x18;       // 12MHz → 1ms（65536−1000 = 0xFC18）
                               // 11.0592MHz → TH1 = 0xFC, TL1 = 0x66
-ET1 = 1; EA = 1;              // 开 T1 中断、总中断
+ET1 = 1; EA = 1;              // 开 T1 中断、总中断（Timer1·1ms 模块只开 ET1，EA 由 main 开）
 TR1 = 1;                      // 启动
 // ISR（中断号 3，向量 0x1B）: TF1 硬件自动清零，先重装 TH1/TL1，再 tick++
 ```
@@ -337,3 +300,5 @@ TR1 = 1;                      // 启动
 
 2. **模式 1 不会自动重装**，必须在 ISR 里手动补初值，并按"先重装、后累加"的顺序写，减小节拍抖动；
 3. **ISR 必须短**：只做"重装 + 自增"，重活一律放回主循环，否则 1ms 精度会被长中断破坏。
+
+> 本仓库的 [Timer1模块_12MHz_1ms节拍](../Timer1模块_12MHz_1ms节拍/README.md) 已按这三条实现：`Timer1_GetTick()` 用 `bit ea_backup = EA; EA = 0; ...; EA = ea_backup;` 保存/恢复 EA（在其它 ISR 里调用也不会误开中断），`Timer1_Init()` 只开 ET1，ISR 名为 `Timer1_Routine`、计数变量 `volatile unsigned int tick_1ms`。

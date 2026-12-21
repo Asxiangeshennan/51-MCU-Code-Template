@@ -12,7 +12,7 @@
 | 占用引脚 | **P3.7**（DIP40 第 17 脚），接扬声器 / 无源蜂鸣器；该脚复用外部总线 **WR** 信号，常规最小系统无碍 |
 | 占用片上资源 | **Timer0**（模式 1，16 位定时，中断号 1 / 向量 0x0B）+ ET0/EA + 约 4B RAM + 约 102B ROM（音阶初值表 16B + 乐谱表 86B，`code` 区） |
 | 依赖 | `Delay.h` —— **仅 `Music_PlaySong()` 需要**；`Music_Init()` / `Music_Note()` 零依赖 |
-| 前置条件 | ① **先 `Music_Init()` 再发声**；② **EA 必须由 main 置 1**（`Music.h` 注释写明）；③ 调 `Music_PlaySong()` 前 **Delay 的节拍源必须已就绪**（`Timer1_Init()` 先行），否则 `DelayMs` 永不返回 |
+| 前置条件 | ① **先 `Music_Init()` 再发声**；② **EA 必须由 main 置 1**（`Music.h` 注释写明）；③ 调 `Music_PlaySong()` 前 **Delay 的节拍源必须已就绪**（`Timer1_Init()` 先行，且 main 已 `EA = 1`——Timer1·1ms 模块的 `Timer1_Init()` 不开总中断），否则 `DelayMs` 永不返回 |
 | 音准定标 | **12MHz**：1 机器周期 = 1µs，初值 = 65536 − 500000/f；换晶振必须重算初值表，否则整体跑调（见移植指南步骤 3） |
 
 配套模块：[Delay模块_Timer1节拍驱动_差值毫秒延时](../Delay模块_Timer1节拍驱动_差值毫秒延时/README.md) —— 整曲播放的节拍来源（单音发声不依赖它）；[KEY模块_P1.4~P1.7_按下为低](../KEY模块_P1.4~P1.7_按下为低/README.md) —— 四键弹琴的最小组合示范见仓库根 README「模块组合 · 场景 2」。
@@ -211,14 +211,14 @@ void Music_PlaySong(void)    /* 阻塞式整曲播放：期间主循环不扫描
 
 ### 步骤 1：拷文件、理清初始化顺序
 
-把 `Music.c/.h` 拖进工程，加 Include Paths。`Music_Note()` 单独用只需 `Music.c/.h`；要用 `Music_PlaySong()` 整曲播放，还需 `Delay.c/.h` 与你的 `Timer1.c/.h`（接口要求见 [Delay README](../Delay模块_Timer1节拍驱动_差值毫秒延时/README.md)）。
+把 `Music.c/.h` 拖进工程，加 Include Paths。`Music_Note()` 单独用只需 `Music.c/.h`；要用 `Music_PlaySong()` 整曲播放，还需 `Delay.c/.h` 与 [Timer1·1ms 模块](../Timer1模块_12MHz_1ms节拍/README.md) 的 `Timer1.c/.h`（接口要求见 [Delay README](../Delay模块_Timer1节拍驱动_差值毫秒延时/README.md)）。
 
 main 里的初始化顺序：
 
 ```c
-Timer1_Init();      // ① 节拍源（PlaySong 需要；EA 通常在这里已开）
+Timer1_Init();      // ① 节拍源（PlaySong 需要；Timer1·1ms 模块只开 ET1，不碰 EA）
 Music_Init();       // ② 发声初始化（TMOD/ET0）
-EA = 1;             // ③ 总中断 —— Music.h 写明由 main 打开；若 Timer1_Init 已开过，重复置 1 无害
+EA = 1;             // ③ 总中断 —— Music.h 与 Timer1.h 都写明由 main 打开；这一行不能省
 ```
 
 ### 步骤 2：换引脚 —— 只改 1 行 `#define`

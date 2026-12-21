@@ -11,12 +11,12 @@
 | 对外接口 | `void Key_Scan(unsigned int elapsed_ms)` —— 每轮主循环调一次，传入距上次调用的毫秒数；`unsigned char Key_GetDown(void)` / `Key_GetLong(void)` / `Key_GetUp(void)` —— 取走一个事件，返回键号 1~4，无事件返回 0 |
 | 占用引脚 | **P3.2~P3.5**（DIP40 第 12~15 脚），K1~K4 另一端接 GND，**低电平 = 按下**；P3 有内部上拉，无需外接电阻 |
 | 占用片上资源 | 无定时器 / 无中断；**约 27B RAM**（4 键 × 4 组状态 + 3 个事件位图）+ 约 1KB ROM |
-| 依赖 | **无代码依赖**（`KEY.c` 不调用任何外部函数）；调用者需提供 `elapsed_ms`（12MHz 1ms 版：`Timer0_TakeTick()` 直接是毫秒；12MHz 2ms 版：`Timer0_TakeTick() × 2`，同名不同单位且先补 `TMOD \|= 0x01`；11.0592MHz 10ms 版：`Timer0_TakeTicks() × 10`） |
+| 依赖 | **无代码依赖**（`KEY.c` 不调用任何外部函数）；调用者需提供 `elapsed_ms`（12MHz 1ms 版：`Timer0_TakeTick()` 直接是毫秒；12MHz 2ms 版：`Timer0_TakeTick() × 2`，同名不同单位且先补 `TMOD \|= 0x01`；11.0592MHz 10ms 版：`Timer0_TakeTicks() × 10`；Timer1·1ms 版：`Timer1_GetTick()` 是累计毫秒，须取差值 `(unsigned int)(now - last)` 且 main 要 `EA = 1`） |
 | 前置条件 | ① 每轮主循环调一次 `Key_Scan()`；② `elapsed_ms` = **距上次调用经过的毫秒数**（差值法，回绕正确），不是绝对时间；③ 建议调用周期 1~5ms，10ms 为上限（精度受周期限制）；④ 上电默认全部释放，无需 Init |
 | 事件语义 | **短按** = `GetDown` + `GetUp` 各一次；**长按** = `GetDown` + `GetLong` + `GetUp` 各一次（按住满 1000ms 只报一次长按） |
 | 互斥提醒 | 与 4 键电平版、单键事件版共用 `KEY.c/.h` 与 `__KEY_H__`，**三个版本只能选一个**（见步骤 5） |
 
-配套模块：[KEY模块_P1.4~P1.7_按下为低](../KEY模块_P1.4~P1.7_按下为低/README.md)（电平扫描版，无消抖/无长按）；[KEY模块_P1.0_单键定时消抖事件](../KEY模块_P1.0_单键定时消抖事件/README.md)（单键事件版，固定 10ms 调用）；[Delay模块_Timer1节拍驱动_差值毫秒延时](../Delay模块_Timer1节拍驱动_差值毫秒延时/README.md)（本模块不需要它，但可共用毫秒时基）；[LED模块_P0P2_低电平点亮](../LED模块_P0P2_低电平点亮/README.md)、[Music模块_P3.7扬声器_12MHz方波发声](../Music模块_P3.7扬声器_12MHz方波发声/README.md)（事件消费者）。
+配套模块：[KEY模块_P1.4~P1.7_按下为低](../KEY模块_P1.4~P1.7_按下为低/README.md)（电平扫描版，无消抖/无长按）；[KEY模块_P1.0_单键定时消抖事件](../KEY模块_P1.0_单键定时消抖事件/README.md)（单键事件版，固定 10ms 调用）；[Delay模块_Timer1节拍驱动_差值毫秒延时](../Delay模块_Timer1节拍驱动_差值毫秒延时/README.md)（本模块不需要它，但可共用毫秒时基）；[LED模块_P0P2_低电平点亮](../LED模块_P0P2_低电平点亮/README.md)、[Music模块_P3.7扬声器_12MHz方波发声](../Music模块_P3.7扬声器_12MHz方波发声/README.md)（事件消费者）；[Timer1模块_12MHz_1ms节拍](../Timer1模块_12MHz_1ms节拍/README.md)（Timer1 空闲时的累计毫秒时基，方案 D：取差值喂 `Key_Scan`，不占 Timer0）。
 
 ---
 
@@ -298,7 +298,7 @@ unsigned char Key_GetUp(void)   { return TakeEvent(&ev_up);   }
 
 ### 步骤 1：拷文件 + 提供 elapsed_ms（最关键的一步）
 
-把 `KEY.c/.h` 拖进工程。本模块**不调用任何定时器函数**，但调用者必须在每轮主循环告诉它"过了多少毫秒"。仓库有三个 Timer0 节拍变体，任选其一：
+把 `KEY.c/.h` 拖进工程。本模块**不调用任何定时器函数**，但调用者必须在每轮主循环告诉它"过了多少毫秒"。仓库有三个 Timer0 节拍变体；若 Timer1 空闲（没接 ADC0808），还可以用 Timer1·1ms 模块。任选其一：
 
 **方案 A（12MHz，原生匹配）：Timer0·1ms 版**
 
@@ -372,7 +372,34 @@ while (n--) Key_Scan(2);
 
 **不要写 `Key_Scan(Timer0_TakeTick())`** —— 那会把 2ms 当成 1ms，消抖 10ms 变 5ms、长按 1000ms 变 500ms（1ms 版才是直接传）。另外源码 `Timer0_Init()` 漏了 `TMOD |= 0x01;`，先按 [Timer0·2ms README](../Timer0模块_12MHz_2ms节拍/README.md) 步骤 1 补上。
 
-> **Timer0 与 Music/PWM 冲突**：三个节拍变体（10ms/1ms/2ms 三选一；1ms 与 2ms 还同名 `Timer0_TakeTick()`、单位不同）、Music、PWM 同中断向量（PWM 与三个节拍模块都自带同名 `Timer0.c/.h`），只能选一个。用节拍模块时 Music/PWM 当前项目不加入（或把其中一个迁 Timer2）；不用节拍模块时，1ms 可从 Timer1 的 50µs tick ÷20 分频。
+**方案 D（Timer1 空闲时，例如 Timer0 被 Music/PWM 占用）：Timer1·1ms 模块**
+
+```c
+void         Timer1_Init(void);          /* 只开 ET1，EA 由 main 开 */
+unsigned int Timer1_GetTick(void);       /* 累计毫秒，不清零 */
+```
+
+`Timer1_GetTick()` 是**累计值**，不能直接传，必须取两次调用之间的差值：
+
+```c
+static unsigned int last;
+unsigned int now;
+
+Timer1_Init();
+EA = 1;                      /* ★ 必须 */
+last = Timer1_GetTick();
+while (1)
+{
+    now = Timer1_GetTick();
+    Key_Scan((unsigned int)(now - last));   /* 传差值 */
+    last = now;
+    /* ... 取事件 ... */
+}
+```
+
+**不要写 `Key_Scan(Timer1_GetTick())`** —— 那是开机至今的绝对毫秒，不是 `elapsed_ms` 增量（开机 1 秒后传进去就是 1000ms，消抖/长按会瞬间误触发）。另外 `Timer1_Init()` 不碰 `EA`，main 要自己 `EA = 1`；与 ADC0808 的 Timer1 50µs ISR 互斥（见 [Timer1·1ms README](../Timer1模块_12MHz_1ms节拍/README.md)）。
+
+> **Timer0 与 Music/PWM 冲突**：三个节拍变体（10ms/1ms/2ms 三选一；1ms 与 2ms 还同名 `Timer0_TakeTick()`、单位不同）、Music、PWM 同中断向量（PWM 与三个节拍模块都自带同名 `Timer0.c/.h`），只能选一个。用节拍模块时 Music/PWM 当前项目不加入（或把其中一个迁 Timer2）；不用节拍模块时：Timer1 空闲用 Timer1·1ms 按方案 D 取差值；Timer1 归 ADC 时从 50µs tick ÷20 分频出 1ms 再用差值。
 >
 > 源码注释里的 `Timer0_TakeTick()` 正是 12MHz 1ms 版的接口（直接返回毫秒）；若用 12MHz 2ms 版按方案 C ×2 换算，若用 11.0592MHz 10ms 版则按方案 B 换算。
 
@@ -529,7 +556,7 @@ while ((k = Key_GetLong()) != 0) {
 | ROM | 约 1KB（4 键扫描 + 事件读取，视编译器优化） |
 | CPU | 每次 `Key_Scan()` 对 4 个键各做一次判断，几十条指令；**永不阻塞** |
 
-与仓库其他模块同时使用：本模块占 P3.2~P3.5，**不与 ADC0808 的 P1 数据总线、LED 的 P0/P2、Music 的 P3.7 冲突**——它是三个 KEY 变体里最适合当前仓库全模块组合的一个。真正的冲突只有两处：**与另外两个 KEY 版本的文件名互斥**，以及**毫秒时基与 Music 抢 Timer0**（可让位或从 Timer1 分频）。完整冲突表见仓库根 README「硬件资源速记」。
+与仓库其他模块同时使用：本模块占 P3.2~P3.5，**不与 ADC0808 的 P1 数据总线、LED 的 P0/P2、Music 的 P3.7 冲突**——它是三个 KEY 变体里最适合当前仓库全模块组合的一个。真正的冲突只有两处：**与另外两个 KEY 版本的文件名互斥**，以及**毫秒时基与 Music/PWM 抢 Timer0**（可让位，或改用 Timer1 的累计毫秒取差值——Timer1 空闲用 Timer1·1ms 模块，Timer1 归 ADC 时从 50µs tick ÷20 分频）。完整冲突表见仓库根 README「硬件资源速记」。
 
 ---
 
