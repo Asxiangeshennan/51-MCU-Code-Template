@@ -397,7 +397,7 @@ while (1)
 }
 ```
 
-**不要写 `Key_Scan(Timer1_GetTick())`** —— 那是开机至今的绝对毫秒，不是 `elapsed_ms` 增量（开机 1 秒后传进去就是 1000ms，消抖/长按会瞬间误触发）。另外 `Timer1_Init()` 不碰 `EA`，main 要自己 `EA = 1`；与 ADC0808 的 Timer1 50µs ISR 互斥（见 [Timer1·1ms README](../Timer1模块_12MHz_1ms节拍/README.md)）。
+**不要写 `Key_Scan(Timer1_GetTick())`** —— 那是开机至今的绝对毫秒，不是 `elapsed_ms` 增量（开机 1 秒后传进去就是 1000ms，消抖/长按会瞬间误触发）。另外 `Timer1_Init()` 不碰 `EA`，main 要自己 `EA = 1`；与 ADC0808 的 Timer1 50µs ISR 互斥（见 [Timer1·1ms README](../Timer1模块_12MHz_1ms节拍/README.md)）；别拿同名的 Timer1·50ms 模块——它没有 `Timer1_GetTick()`，50ms 粒度也喂不了 `Key_Scan`。
 
 > **Timer0 与 Music/PWM 冲突**：三个节拍变体（10ms/1ms/2ms 三选一；1ms 与 2ms 还同名 `Timer0_TakeTick()`、单位不同）、Music、PWM 同中断向量（PWM 与三个节拍模块都自带同名 `Timer0.c/.h`），只能选一个。用节拍模块时 Music/PWM 当前项目不加入（或把其中一个迁 Timer2）；不用节拍模块时：Timer1 空闲用 Timer1·1ms 按方案 D 取差值；Timer1 归 ADC 时从 50µs tick ÷20 分频出 1ms 再用差值。
 >

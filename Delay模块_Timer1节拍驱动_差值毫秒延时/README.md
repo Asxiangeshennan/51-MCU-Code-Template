@@ -73,6 +73,8 @@ EA = 1;             /* ★ 必须：Timer1·1ms 模块的 Timer1_Init() 不碰 E
 
 若工程里已有自己的节拍源，只要提供上面两个接口即可替换，`Delay.c` 一个字都不用改；有两点硬要求：`Timer1_GetTick()` 必须返回**累计值**（差值法依赖它，不能每次取走清零），并且内部要做 16 位读的原子保护（见「六、寄存器速查」）；`Timer1_Init()` 里可以只开 ET1 由 main 开 EA，也可以连 EA 一起开，但必须保证调用 `DelayMs()` 前 `EA = 1`。
 
+> ⚠ 同仓库还有 [Timer1·50ms 模块](../Timer1模块_12MHz_50ms节拍/README.md)（同名 `Timer1.c/.h`、`__TIMER1_H__`、`Timer1_Init()`、同中断 3）：它是 50ms 取走式秒表时基（`Timer1_TakeTick()` / `Timer1_Reload()`，Init 还会开 EA），**不提供 `Timer1_GetTick()`**、50ms 粒度也配不了 `DelayMs()`——别拷错文件，两者只能选一个。
+
 ---
 
 ## 二、差值法：3 行核心代码为什么"回绕也不怕"

@@ -11,11 +11,11 @@ ADC0808 并口采样模块（时序型中厚模块）：**P1 整口当 8 位数�
 | 对外接口 | `void ADC0808_Init(void)` —— 控制脚归零、P1 置输入态；`unsigned int ADC0808_Read(void)` —— 启动一次转换并等待完成，返回 0~255，超时返回 `0xFFFF` |
 | 占用引脚 | **P1.0~P1.7**（DIP40 第 1~8 脚，8 位数据总线，OUT8~OUT1 → P1.0~P1.7）+ **P2.4**（CLK）、**P2.5**（START+ALE）、**P2.6**（EOC）、**P2.7**（OE），共 12 个 I/O |
 | 占用片上资源 | **Timer1**（50µs 节拍，ISR 兼做 10kHz ADC 时钟）+ 约 2B RAM + 约 0.3KB ROM；**无自有中断向量**（借用 Timer1 的 ET1/EA） |
-| 依赖 | `Timer1.h` —— 需要 `Timer1_GetTicks()`（50µs 计数）与 `Timer1_DelayTicks()`，且 **ISR 必须翻转 `ADC_CLK`**；`Board.h`（自带，板级引脚/晶振定义）；本仓库的 `Timer1模块_12MHz_1ms节拍` 是 1ms 累计版（只配 Delay），**不提供 50µs 接口、也不翻转 `ADC_CLK`，不能直接替代**，须按本文步骤 1 自备/合并 50µs ISR |
+| 依赖 | `Timer1.h` —— 需要 `Timer1_GetTicks()`（50µs 计数）与 `Timer1_DelayTicks()`，且 **ISR 必须翻转 `ADC_CLK`**；`Board.h`（自带，板级引脚/晶振定义）；本仓库的 `Timer1模块_12MHz_1ms节拍`（1ms 累计、配 Delay）与 `Timer1模块_12MHz_50ms节拍`（50ms 取走式、配秒表）**都不提供 50µs 接口、也不翻转 `ADC_CLK`，不能直接替代**，须按本文步骤 1 自备/合并 50µs ISR |
 | 前置条件 | ① **先 `Timer1_Init()` 再读**（时钟与超时都靠它）；② `ADC0808_Init()` 调用一次；③ 模拟输入 0~VREF，`VREF+` 接 +5V；④ ADD A/B/C 接地 → 只采 IN0 |
 | 性能 | 10kHz 时钟下单次转换约 6.4ms，整次读取约 6.5~6.7ms，**约 150 次/秒**；8 位分辨率，1 LSB ≈ 19.5mV（VREF=5V） |
 
-配套模块：[Timer1模块_12MHz_1ms节拍](../Timer1模块_12MHz_1ms节拍/README.md)（**同为 Timer1，但它是 1ms 累计版、只配 Delay**：没有 `Timer1_GetTicks()` / `Timer1_DelayTicks()`、ISR 也不翻转 `ADC_CLK`，与本节拍的 50µs 契约互斥，不能直接同时编译 —— 合并方案见移植指南步骤 1）；[Delay模块_Timer1节拍驱动_差值毫秒延时](../Delay模块_Timer1节拍驱动_差值毫秒延时/README.md)（**共用 Timer1，但要求 1ms 节拍，与本节拍的 50µs 基准不同** —— 共存方案见移植指南步骤 1）；[Music模块_P3.7扬声器_12MHz方波发声](../Music模块_P3.7扬声器_12MHz方波发声/README.md)（与 ADC **零引脚 / 零定时器冲突**，可同场工作）。
+配套模块：[Timer1模块_12MHz_1ms节拍](../Timer1模块_12MHz_1ms节拍/README.md)（**同为 Timer1，但它是 1ms 累计版、只配 Delay**：没有 `Timer1_GetTicks()` / `Timer1_DelayTicks()`、ISR 也不翻转 `ADC_CLK`，与本节拍的 50µs 契约互斥，不能直接同时编译 —— 合并方案见移植指南步骤 1）；[Timer1模块_12MHz_50ms节拍](../Timer1模块_12MHz_50ms节拍/README.md)（50ms 取走式秒表时基，同样与本节拍 50µs 契约互斥、不能直接用）；[Delay模块_Timer1节拍驱动_差值毫秒延时](../Delay模块_Timer1节拍驱动_差值毫秒延时/README.md)（**共用 Timer1，但要求 1ms 节拍，与本节拍的 50µs 基准不同** —— 共存方案见移植指南步骤 1）；[Music模块_P3.7扬声器_12MHz方波发声](../Music模块_P3.7扬声器_12MHz方波发声/README.md)（与 ADC **零引脚 / 零定时器冲突**，可同场工作）。
 
 ---
 
@@ -287,7 +287,7 @@ unsigned int ADC0808_Read(void)
 
 ### 步骤 1：拷文件 + 补齐 Timer1 契约（最关键的一步）
 
-把 `ADC0808.c/.h` 与 `Board.h` 拖进工程（`Board.h` 建议放工程根目录并加入 Include Paths）。本模块**不自带定时器**，你的 `Timer1` 必须同时满足三件事（注意：仓库的 [Timer1·1ms 模块](../Timer1模块_12MHz_1ms节拍/README.md) 只做 1ms 累计给 Delay，**不满足下面三条**，不能直接拿来用）：
+把 `ADC0808.c/.h` 与 `Board.h` 拖进工程（`Board.h` 建议放工程根目录并加入 Include Paths）。本模块**不自带定时器**，你的 `Timer1` 必须同时满足三件事（注意：仓库的 [Timer1·1ms 模块](../Timer1模块_12MHz_1ms节拍/README.md) 只做 1ms 累计给 Delay、[Timer1·50ms 模块](../Timer1模块_12MHz_50ms节拍/README.md) 只做 50ms 取走式秒表节拍，**都不满足下面三条**，不能直接拿来用）：
 
 ```c
 /* Timer1.h 必须提供的接口（名字可按你的工程改，改完同步 ADC0808.c 顶部三处调用） */
@@ -318,7 +318,7 @@ ADC0808_Init();     /* ② 控制脚归零、P1 置输入态 */
 EA = 1;             /* ③ 总中断（若 Timer1_Init 里已开过，重复置 1 无害） */
 ```
 
-**与 Delay 模块共用 Timer1 的推荐做法**：在同一个 50µs ISR 里再分频出 1ms 计数（20 次 tick 计 1 次毫秒），`Timer1_GetTick()` 返回毫秒、`Timer1_GetTicks()` 返回 50µs 计数，两个接口同时成立（合并时可直接沿用 Timer1·1ms 模块里 `Timer1_GetTick()` 的写法——保存/恢复 EA 读 16 位快照；**不要同时再编译一份 Timer1·1ms 模块的 ISR**）：
+**与 Delay 模块共用 Timer1 的推荐做法**：在同一个 50µs ISR 里再分频出 1ms 计数（20 次 tick 计 1 次毫秒），`Timer1_GetTick()` 返回毫秒、`Timer1_GetTicks()` 返回 50µs 计数，两个接口同时成立（合并时可直接沿用 Timer1·1ms 模块里 `Timer1_GetTick()` 的写法——保存/恢复 EA 读 16 位快照；**不要同时再编译 Timer1·1ms / Timer1·50ms 模块的 ISR**）：
 
 ```c
 void Timer1_ISR(void) interrupt 3
@@ -577,7 +577,7 @@ unsigned int mv = (unsigned int)((unsigned long)v * 5000UL / 256UL);   /* 0~4990
 - **ADC + Music**：零冲突（P1 + P2.4~P2.7 + Timer1 vs P3.7 + Timer0），可同场工作；
 - **ADC + KEY**：KEY 的 P1.4~P1.7 在 ADC 数据总线里 —— 按 [KEY README](../KEY模块_P1.4~P1.7_按下为低/README.md) 步骤 2 把 4 行 `#define` 改到 P3.2~P3.5；
 - **ADC + LED**：LED 整口占 P2.0~P2.7，与 ADC 的 P2.4~P2.7 重叠 —— 按 [LED README](../LED模块_P0P2_低电平点亮/README.md) 步骤 5 缩成 P0 单口 8 颗，或按本 README 步骤 2 把 ADC 控制脚挪到 P3.2~P3.5；
-- **ADC + Delay**：都依赖 Timer1，按步骤 1 的"同一个 50µs ISR 分频出 1ms"共存；Delay 的节拍源用这个合并 ISR 时，**不要再单独编译 Timer1·1ms 模块**。
+- **ADC + Delay**：都依赖 Timer1，按步骤 1 的"同一个 50µs ISR 分频出 1ms"共存；Delay 的节拍源用这个合并 ISR 时，**不要再单独编译 Timer1·1ms / Timer1·50ms 模块**。
 
 ### 4.7 模拟前端：分压、钳位、缓冲
 
@@ -601,7 +601,7 @@ unsigned int mv = (unsigned int)((unsigned long)v * 5000UL / 256UL);   /* 0~4990
 | 采样率 | 约 **150 次/秒**（10kHz 时钟） |
 | 模拟指标 | 8 位，0~VREF（默认 5V），1 LSB ≈ 19.5mV，精度约 ±1 LSB |
 
-与仓库其他模块同时使用：ADC 是第一个引入**硬冲突**的模块 —— P1 与 KEY、P2.4~P2.7 与 LED、Timer1 与 Delay / Timer1·1ms 模块。完整冲突表与一组可行的让位方案见仓库根 README「硬件资源速记」；ADC 与既有模块的配对中，**ADC + Music 是唯一零冲突组合**。
+与仓库其他模块同时使用：ADC 是第一个引入**硬冲突**的模块 —— P1 与 KEY、P2.4~P2.7 与 LED、Timer1 与 Delay / Timer1·1ms / Timer1·50ms 模块。完整冲突表与一组可行的让位方案见仓库根 README「硬件资源速记」；ADC 与既有模块的配对中，**ADC + Music 是唯一零冲突组合**。
 
 ---
 
