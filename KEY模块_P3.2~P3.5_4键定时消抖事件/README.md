@@ -298,7 +298,7 @@ unsigned char Key_GetUp(void)   { return TakeEvent(&ev_up);   }
 
 ### 步骤 1：拷文件 + 提供 elapsed_ms（最关键的一步）
 
-把 `KEY.c/.h` 拖进工程。本模块**不调用任何定时器函数**，但调用者必须在每轮主循环告诉它"过了多少毫秒"。仓库有三个 Timer0 节拍变体；若 Timer1 空闲（没接 ADC0808），还可以用 Timer1·1ms 模块。任选其一：
+把 `KEY.c/.h` 拖进工程。本模块**不调用任何定时器函数**，但调用者必须在每轮主循环告诉它"过了多少毫秒"。仓库有三个 Timer0 节拍变体；若 Timer1 空闲（没接 ADC0808），还可以用 Timer1·1ms 模块（Timer1·50ms / 50µs 模块都不行：50ms 取走式秒表、8 位 50µs 自由计数，都没有 `Timer1_GetTick()`）。任选其一：
 
 **方案 A（12MHz，原生匹配）：Timer0·1ms 版**
 
@@ -397,9 +397,9 @@ while (1)
 }
 ```
 
-**不要写 `Key_Scan(Timer1_GetTick())`** —— 那是开机至今的绝对毫秒，不是 `elapsed_ms` 增量（开机 1 秒后传进去就是 1000ms，消抖/长按会瞬间误触发）。另外 `Timer1_Init()` 不碰 `EA`，main 要自己 `EA = 1`；与 ADC0808 的 Timer1 50µs ISR 互斥（见 [Timer1·1ms README](../Timer1模块_12MHz_1ms节拍/README.md)）；别拿同名的 Timer1·50ms 模块——它没有 `Timer1_GetTick()`，50ms 粒度也喂不了 `Key_Scan`。
+**不要写 `Key_Scan(Timer1_GetTick())`** —— 那是开机至今的绝对毫秒，不是 `elapsed_ms` 增量（开机 1 秒后传进去就是 1000ms，消抖/长按会瞬间误触发）。另外 `Timer1_Init()` 不碰 `EA`，main 要自己 `EA = 1`；与 ADC0808 的 Timer1 50µs ISR 互斥（见 [Timer1·1ms README](../Timer1模块_12MHz_1ms节拍/README.md)）；别拿同名的 Timer1·50ms / Timer1·50µs 模块——它们都没有 `Timer1_GetTick()`，50ms / 8 位 50µs 粒度也喂不了 `Key_Scan`。
 
-> **Timer0 与 Music/PWM 冲突**：三个节拍变体（10ms/1ms/2ms 三选一；1ms 与 2ms 还同名 `Timer0_TakeTick()`、单位不同）、Music、PWM 同中断向量（PWM 与三个节拍模块都自带同名 `Timer0.c/.h`），只能选一个。用节拍模块时 Music/PWM 当前项目不加入（或把其中一个迁 Timer2）；不用节拍模块时：Timer1 空闲用 Timer1·1ms 按方案 D 取差值；Timer1 归 ADC 时从 50µs tick ÷20 分频出 1ms 再用差值。
+> **Timer0 与 Music/PWM 冲突**：三个节拍变体（10ms/1ms/2ms 三选一；1ms 与 2ms 还同名 `Timer0_TakeTick()`、单位不同）、Music、PWM 同中断向量（PWM 与三个节拍模块都自带同名 `Timer0.c/.h`），只能选一个。用节拍模块时 Music/PWM 当前项目不加入（或把其中一个迁 Timer2）；不用节拍模块时：Timer1 空闲用 Timer1·1ms 按方案 D 取差值；Timer1 归 ADC 时用 Timer1·50µs 模块，或在它的 50µs ISR 里 ÷20 分频出 1ms 再用差值。
 >
 > 源码注释里的 `Timer0_TakeTick()` 正是 12MHz 1ms 版的接口（直接返回毫秒）；若用 12MHz 2ms 版按方案 C ×2 换算，若用 11.0592MHz 10ms 版则按方案 B 换算。
 
@@ -556,7 +556,7 @@ while ((k = Key_GetLong()) != 0) {
 | ROM | 约 1KB（4 键扫描 + 事件读取，视编译器优化） |
 | CPU | 每次 `Key_Scan()` 对 4 个键各做一次判断，几十条指令；**永不阻塞** |
 
-与仓库其他模块同时使用：本模块占 P3.2~P3.5，**不与 ADC0808 的 P1 数据总线、LED 的 P0/P2、Music 的 P3.7 冲突**——它是三个 KEY 变体里最适合当前仓库全模块组合的一个。真正的冲突只有两处：**与另外两个 KEY 版本的文件名互斥**，以及**毫秒时基与 Music/PWM 抢 Timer0**（可让位，或改用 Timer1 的累计毫秒取差值——Timer1 空闲用 Timer1·1ms 模块，Timer1 归 ADC 时从 50µs tick ÷20 分频）。完整冲突表见仓库根 README「硬件资源速记」。
+与仓库其他模块同时使用：本模块占 P3.2~P3.5，**不与 ADC0808 的 P1 数据总线、LED 的 P0/P2、Music 的 P3.7 冲突**——它是三个 KEY 变体里最适合当前仓库全模块组合的一个。真正的冲突只有两处：**与另外两个 KEY 版本的文件名互斥**，以及**毫秒时基与 Music/PWM 抢 Timer0**（可让位，或改用 Timer1 的累计毫秒取差值——Timer1 空闲用 Timer1·1ms 模块，Timer1 归 ADC 时在 Timer1·50µs 模块的 50µs ISR 里 ÷20 分频）。完整冲突表见仓库根 README「硬件资源速记」。
 
 ---
 

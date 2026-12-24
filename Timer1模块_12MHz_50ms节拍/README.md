@@ -2,11 +2,12 @@
 
 纯时基模块（硬件层）：**Timer1，12MHz、50ms 中断一次**，ISR 只重装初值并累加 `tick_50ms`；`Timer1_TakeTick()` **取走并清零** 16 位计数，返回"自上次取走以来经过了几个 50ms"；`Timer1_Reload()` 停表 → 清节拍 → 重装 → 起表，把时基对齐到"从现在开始的下一个 50ms"。**不占任何 I/O、不做业务**，定位是**秒表 / 粗节拍时基**（1 秒 = 20 个 tick）。12MHz 定标：重装值 `65536 − 50000 = 15536 = 0x3CB0`。
 
-> ⚠ **别和 [Timer1·1ms 模块](../Timer1模块_12MHz_1ms节拍/README.md) 拷混**：两者同名 `Timer1.c/.h`、同 `__TIMER1_H__` 保护宏、同 `Timer1_Init(void)`、同 `Timer1_Routine` 中断 3，但语义完全不同——
-> - **Timer1·1ms**：`Timer1_GetTick()` 读**累计毫秒、不清零**（配 Delay），`Timer1_Init()` **只开 ET1、不碰 EA**；
-> - **本模块（50ms）**：`Timer1_TakeTick()` 读**取走清零的 50ms 节拍数**，多了 `Timer1_Reload()` 对齐接口，**`Timer1_Init()` 会顺带 `EA = 1`**。
+> ⚠ **别和 Timer1·1ms / [Timer1·50µs](../Timer1模块_12MHz_50us节拍_10kHzADC时钟/README.md) 模块拷混**：三者同名 `Timer1.c/.h`、同 `Timer1_Init(void)`、同 `Timer1_Routine` 中断 3（1ms 与本模块还同 `__TIMER1_H__` 保护宏），但接口、EA 与依赖各不相同——
+> - **Timer1·1ms**（[README](../Timer1模块_12MHz_1ms节拍/README.md)）：`Timer1_GetTick()`（**单数**）读**累计毫秒、不清零**（16 位，配 Delay），`Timer1_Init()` **只开 ET1、不碰 EA**，仅 `REGX51.H`；
+> - **本模块（50ms）**：`Timer1_TakeTick()` 读**取走清零的 50ms 节拍数**，多了 `Timer1_Reload()` 对齐接口，**`Timer1_Init()` 会顺带 `EA = 1`**，仅 `REGX51.H`；
+> - **Timer1·50µs**（[README](../Timer1模块_12MHz_50us节拍_10kHzADC时钟/README.md)）：方式 2、50µs 中断，**`Timer1_GetTicks()`（复数，8 位 50µs 自由计数）** / `Timer1_DelayTicks()` / `Timer1_Take50ms()`，ISR 翻转 `ADC_CLK`，只开 ET1、**依赖 `Board.h`**——ADC0808 的原生层。
 >
-> 同一工程只能编译其中一份；换模块时调用方代码和 `EA` 约定都要跟着改。
+> 同一工程只能编译其中一份；换模块时调用方代码、换算、`EA` 约定（甚至 `Board.h` 依赖）都要跟着改。
 >
 > 配套文章：[51单片机Timer1 50ms节拍_12MHz秒表时基模块的设计与实现（CSDN）](https://blog.csdn.net/2503_93333717/article/details/172944498)
 
@@ -17,12 +18,12 @@
 | 对外接口 | `void Timer1_Init(void)` —— Timer1 方式 1、50ms 中断、**清节拍并起表**、开 ET1 + **EA**；`void Timer1_Reload(void)` —— 停表 → 清节拍 → 重装 → 起表（对齐时基，丢弃未取走的旧节拍）；`unsigned int Timer1_TakeTick(void)` —— **取走并清零** 16 位计数，返回 **50ms 节拍数** |
 | 占用引脚 | **无**（纯片上定时器） |
 | 占用片上资源 | **Timer1**（方式 1，16 位，中断号 3 / 向量 0x1B）+ ET1/EA + 约 2B RAM + 约 0.2KB ROM；ISR 20 次/秒 |
-| 依赖 | 无（仅 `REGX51.H`）；**与 Timer1·1ms 模块、ADC0808 的 Timer1 50µs ISR 互斥**（三者都占 Timer1 / 中断号 3；1ms 与 50ms 还同名 `Timer1.c/.h`、`__TIMER1_H__`、`Timer1_Init()`、`Timer1_Routine`；ADC 还要 `Timer1_GetTicks()` / `Timer1_DelayTicks()` 且 ISR 翻转 `ADC_CLK`）；与 Timer0 节拍 / Music / PWM / KEY / LED 不冲突 |
-| 前置条件 | ① 先 `Timer1_Init()`（它已把 ET1、EA 打开）；② `Timer1_TakeTick()` 返回的是 **50ms 节拍数**（毫秒 = ×50，1s = 20 tick）；③ 至少每 **约 54.6 分钟** 取一次（16 位回绕）；④ `Timer1_Reload()` 会**丢弃未取走的旧节拍**并重启定时器；⑤ 不能与 Timer1·1ms 模块或 ADC 的 50µs Timer1 ISR 同时编译 |
+| 依赖 | 无（仅 `REGX51.H`）；**与 Timer1·1ms、Timer1·50µs 模块互斥**（三者都占 Timer1 / 中断号 3；三者同名 `Timer1.c/.h`、`Timer1_Init()`、`Timer1_Routine`，1ms 与 50ms 还同 `__TIMER1_H__`；1ms 版 `Timer1_GetTick()` 累计毫秒 + 只开 ET1，50µs 版方式 2 + `Timer1_GetTicks()` / `Timer1_DelayTicks()` / `Timer1_Take50ms()` + ISR 翻转 `ADC_CLK` + 只开 ET1 + 依赖 `Board.h`）；与 Timer0 节拍 / Music / PWM / KEY / LED 不冲突 |
+| 前置条件 | ① 先 `Timer1_Init()`（它已把 ET1、EA 打开）；② `Timer1_TakeTick()` 返回的是 **50ms 节拍数**（毫秒 = ×50，1s = 20 tick）；③ 至少每 **约 54.6 分钟** 取一次（16 位回绕）；④ `Timer1_Reload()` 会**丢弃未取走的旧节拍**并重启定时器；⑤ 不能与 Timer1·1ms / Timer1·50µs 模块同时编译 |
 | 时间基准 | **12MHz / 12T**：50ms = 50000 个机器周期，重装值 `65536 − 50000 = 15536 = 0x3CB0`；11.0592MHz 改 `FOSC` 后正好 46080 个计数 = `0x4C00`（精确 50ms） |
 | 节拍范围 | 16 位，0~65535 个 50ms ≈ **3276.8s ≈ 54.6 分钟** 回绕；取走即清零；50ms 粒度，秒表 1s = 20 tick |
 
-配套模块：[Timer1模块_12MHz_1ms节拍](../Timer1模块_12MHz_1ms节拍/README.md)（同外设、同名文件的 1ms 累计变体，**互斥**；配 Delay）；[ADC模块_ADC0808_P1数据_P2.4时钟_P2.5启动_P2.6EOC_P2.7OE](../ADC模块_ADC0808_P1数据_P2.4时钟_P2.5启动_P2.6EOC_P2.7OE/README.md)（同为 Timer1 但要求 50µs 节拍 + ISR 翻转 `ADC_CLK`，**互斥**，共存要合并 ISR）；[Timer0模块_11.0592MHz_10ms节拍](../Timer0模块_11.0592MHz_10ms节拍/README.md) / [Timer0模块_12MHz_1ms节拍](../Timer0模块_12MHz_1ms节拍/README.md)（Timer0 上的节拍变体，可同场）；[Delay模块_Timer1节拍驱动_差值毫秒延时](../Delay模块_Timer1节拍驱动_差值毫秒延时/README.md)（**不能**用本模块配 `DelayMs`，它要 1ms 累计 `Timer1_GetTick()`）。
+配套模块：[Timer1模块_12MHz_1ms节拍](../Timer1模块_12MHz_1ms节拍/README.md)（同外设、同名文件的 1ms 累计变体，**互斥**；配 Delay）；[Timer1模块_12MHz_50us节拍_10kHzADC时钟](../Timer1模块_12MHz_50us节拍_10kHzADC时钟/README.md)（同外设、同名文件的 50µs ADC 时钟变体，**互斥**；`Timer1_GetTicks()` / `Timer1_DelayTicks()` / `Timer1_Take50ms()`，只开 ET1、依赖 `Board.h`）；[ADC模块_ADC0808_P1数据_P2.4时钟_P2.5启动_P2.6EOC_P2.7OE](../ADC模块_ADC0808_P1数据_P2.4时钟_P2.5启动_P2.6EOC_P2.7OE/README.md)（同为 Timer1 但要求 50µs 节拍 + ISR 翻转 `ADC_CLK`，**互斥**，现由 Timer1·50µs 模块原生提供）；[Timer0模块_11.0592MHz_10ms节拍](../Timer0模块_11.0592MHz_10ms节拍/README.md) / [Timer0模块_12MHz_1ms节拍](../Timer0模块_12MHz_1ms节拍/README.md)（Timer0 上的节拍变体，可同场）；[Delay模块_Timer1节拍驱动_差值毫秒延时](../Delay模块_Timer1节拍驱动_差值毫秒延时/README.md)（**不能**用本模块配 `DelayMs`，它要 1ms 累计 `Timer1_GetTick()`）。
 
 ---
 
@@ -30,18 +31,19 @@
 
 仓库里 / 契约上占 **Timer1（中断号 3 / 向量 0x1B）** 的一共有三种实现，**同一工程只能有一个 Timer1 ISR**：
 
-| 特征 | **Timer1·50ms（本模块）** | Timer1·1ms | ADC0808 需要的 Timer1 |
-|------|--------------------------|------------|------------------------|
-| 文件 | 自带 `Timer1.c/.h`（`__TIMER1_H__`） | 自带 `Timer1.c/.h`（同名同保护宏） | 用户自备 Timer1 ISR（放在 `Timer1.c`） |
-| 中断周期 / 重装值 | **50ms / `0x3CB0`**（12MHz） | 1ms / `0xFC18`（12MHz） | 50µs / `0xFFCE`（12MHz） |
-| 对外接口 | `Timer1_Init()` / `Timer1_Reload()` / `Timer1_TakeTick()` | `Timer1_Init()` / `Timer1_GetTick()` | `Timer1_Init()` / `Timer1_GetTicks()` / `Timer1_DelayTicks(n)` |
-| 返回单位 / 语义 | **50ms 节拍数，取走清零** | 毫秒，**累计只读** | 50µs 节拍数（8 位） |
-| 谁开 EA | **`Timer1_Init()` 里 ET1 + EA 一起开** | 只开 ET1，**EA 由 main 开** | ISR 里翻转 `ADC_CLK`，EA 由 main 开 |
-| 16 位回绕 | **约 54.6 分钟** | 65.536s | 50µs 计数只用低 8 位（12.8ms） |
-| 原生搭档 | **秒表 / 粗节拍显示 / 50ms 级轮询** | Delay（差值法）、KEY 毫秒时基 | ADC0808（10kHz 时钟） |
-| 互斥关系 | 与 1ms 互斥（同名文件 / 同 `Timer1_Init` / 同 ISR）；与 ADC 互斥 | 与 50ms、ADC 互斥 | 与 1ms、50ms 互斥 |
+| 特征 | **Timer1·50ms（本模块）** | Timer1·1ms | Timer1·50µs（ADC 原生模块） |
+|------|--------------------------|------------|------------------------------|
+| 文件 | 自带 `Timer1.c/.h`（`__TIMER1_H__`） | 自带 `Timer1.c/.h`（同名同保护宏） | 自带 `Timer1.c/.h`（`TIMER1_H`，同 `Timer1_Init()` / ISR） |
+| 定时方式 / 中断周期 / 重装值 | 方式 1、50ms / `0x3CB0`（12MHz） | 方式 1、1ms / `0xFC18`（12MHz） | 方式 2（8 位自动重装）、50µs / `0xCE`（12MHz） |
+| 对外接口 | `Timer1_Init()` / `Timer1_Reload()` / `Timer1_TakeTick()` | `Timer1_Init()` / `Timer1_GetTick()`（**单数**） | `Timer1_Init()` / `Timer1_GetTicks()`（**复数**）/ `Timer1_DelayTicks(n)` / `Timer1_Take50ms()` |
+| 返回单位 / 语义 | **50ms 节拍数，取走清零** | 毫秒，**累计只读** | 8 位 50µs 自由计数 + 50ms 事件（计数差值、会合并） |
+| 谁开 EA | **`Timer1_Init()` 里 ET1 + EA 一起开** | 只开 ET1，**EA 由 main 开** | 只开 ET1，EA 由 main 开；ISR 翻转 `ADC_CLK` |
+| 计数宽度 / 回绕 | **16 位 / 约 54.6 分钟** | 16 位 / 65.536s | 50µs 计数 12.8ms；50ms 事件计数 12.8s |
+| 额外依赖 | 无（仅 `REGX51.H`） | 无（仅 `REGX51.H`） | **`Board.h`（`FOSC_HZ` / `ADC_CLK`）** |
+| 原生搭档 | **秒表 / 粗节拍显示 / 50ms 级轮询** | Delay（差值法）、KEY 毫秒时基 | ADC0808（10kHz 时钟 + 50ms 采样节拍） |
+| 互斥关系 | 与 1ms、50µs 互斥（同名文件 / 同 `Timer1_Init` / 同 ISR） | 与 50ms、50µs 互斥 | 与 1ms、50ms 互斥 |
 
-和仓库四个纯节拍模块（Timer0·10ms / 1ms / 2ms + Timer1·1ms）并列时，本模块是**第五个纯时基模块**，也是粒度最粗、中断最省（20 次/秒）的一个：
+和 Timer0 三个节拍模块及 Timer1·1ms 对照（Timer1·50µs 是后来加入的 ADC 时钟 / 50µs 时基模块，见上表）——本模块是粒度最粗、中断最省（20 次/秒）的一个：
 
 | 特征 | **Timer1·50ms（本模块）** | Timer1·1ms | Timer0·10ms | Timer0·1ms | Timer0·2ms |
 |------|--------------------------|------------|--------------|------------|------------|
@@ -330,15 +332,16 @@ Timer1_Init();      /* 方式1、50ms 重装、清节拍起表、ET1=1、EA=1 */
 
 改周期后 `Timer1_TakeTick()` 返回的"1 个 tick"含义跟着变，所有换算（1s = 多少个 tick、`× 周期` 得毫秒）都要同步改。
 
-### 步骤 4：Timer1 只有一个主人——与 Timer1·1ms、ADC0808 互斥
+### 步骤 4：Timer1 只有一个主人——与 Timer1·1ms、Timer1·50µs 互斥
 
-本模块、**Timer1·1ms 模块**、**ADC0808 的 Timer1 50µs 契约** 都实现 Timer1 初始化 + ISR，中断号同为 3、向量同为 0x1B：
+本模块、**Timer1·1ms 模块**、**Timer1·50µs 模块**都实现 Timer1 初始化 + ISR，中断号同为 3、向量同为 0x1B，三者**同名 `Timer1.c/.h`、`Timer1_Init(void)`、`Timer1_Routine` 中断**，只能选一个：
 
-- 本模块与 Timer1·1ms：**同名 `Timer1.c/.h`、同 `__TIMER1_H__`、同 `Timer1_Init(void)`、同 `Timer1_Routine(void) interrupt 3`**，只能选一个；两者 `Timer1_Init()` 的 EA 行为相反（本模块开 EA，1ms 版不碰 EA）；
-- 本模块与 ADC0808：ADC 还要 `Timer1_GetTicks()`（50µs，8 位）+ `Timer1_DelayTicks(n)`，且 ISR 每 50µs 翻转 `ADC_CLK`（P2.4）——本模块都没有；
+- 本模块与 Timer1·1ms：二者还同 `__TIMER1_H__`；`Timer1_Init()` 的 EA 行为相反（本模块开 EA，1ms 版不碰 EA），接口也不同（`Timer1_TakeTick()` / `Timer1_Reload()` vs `Timer1_GetTick()`）；
+- 本模块与 Timer1·50µs：方式 2、50µs 中断，ISR 每 50µs 翻转 `ADC_CLK`（P2.4），用 `Timer1_GetTicks()`（复数）/ `Timer1_DelayTicks(n)` / `Timer1_Take50ms()`，**依赖 `Board.h`**、只开 ET1——这些本模块都没有；
 - **纯秒表 / 粗节拍工程**：直接用本模块；
 - **纯 Delay / 要毫秒时基**：用 Timer1·1ms 模块（本模块没有 `Timer1_GetTick()`，也配不了 `DelayMs`）；
-- **秒表 + ADC 同场**：要么把秒表逻辑并进 ADC 的 50µs ISR（50ms = 1000 个 50µs tick，加 `TakeTick` / `Reload` 逻辑；参考 [ADC README](../ADC模块_ADC0808_P1数据_P2.4时钟_P2.5启动_P2.6EOC_P2.7OE/README.md) 步骤 1 的合并思路），要么把其中一个迁到 Timer2；
+- **纯 ADC0808 / 要 50µs 延时与 50ms 采样事件**：用 Timer1·50µs 模块；
+- **秒表 + ADC 同场**：用 Timer1·50µs 模块的 50µs ISR（已含 `Timer1_Take50ms()` 每 50ms 事件），把秒表所需的 `TakeTick` / `Reload` 语义并进去（50ms = 1000 个 50µs tick，参考本模块 6.3 与 [ADC README](../ADC模块_ADC0808_P1数据_P2.4时钟_P2.5启动_P2.6EOC_P2.7OE/README.md) 步骤 1 的思路），或把其中一个迁到 Timer2；
 - 与 Timer0 三个节拍变体、Music、PWM、KEY、LED **不冲突**；本模块也不动 Timer0 的 `TMOD` 低半字节；
 - 后续串口若用 Timer1 做波特率，同样要与本模块二选一 / 让位。
 
@@ -368,7 +371,7 @@ Timer1_Init();      /* 方式1、50ms 重装、清节拍起表、ET1=1、EA=1 */
 
 ### 6.3 与 ADC0808 合并成一个 50µs ISR
 
-见 [ADC README](../ADC模块_ADC0808_P1数据_P2.4时钟_P2.5启动_P2.6EOC_P2.7OE/README.md) 步骤 1：同一个 ISR 里翻转 `ADC_CLK`、累加 50µs 计数，每 1000 次（50ms）给 `tick_50ms++`，对外保留 `Timer1_TakeTick()` 与 `Timer1_Reload()` 的语义（Reload 时清零 50µs 分频计数即可）。**不要同时编译本模块的 ISR**。
+见 [ADC README](../ADC模块_ADC0808_P1数据_P2.4时钟_P2.5启动_P2.6EOC_P2.7OE/README.md) 步骤 1 与 [Timer1·50µs README](../Timer1模块_12MHz_50us节拍_10kHzADC时钟/README.md)：ADC0808 的 50µs ISR、翻转 `ADC_CLK`、50µs 自由计数和每 1000 次（50ms）的 `Timer1_Take50ms()` 事件已由 Timer1·50µs 模块原生实现；要秒表语义，就在它的 50µs ISR 里把 50ms 计数换成/加上 16 位 `tick_50ms++` 并保留 `Timer1_TakeTick()` / `Timer1_Reload()`（Reload 时清零 50µs 分频计数即可）。**不要同时编译两个 ISR（本模块与 Timer1·50µs 二选一，合并版算改造的 50µs 模块）**。
 
 ### 6.4 改周期换分辨率
 
@@ -392,21 +395,21 @@ Timer1_Init();      /* 方式1、50ms 重装、清节拍起表、ET1=1、EA=1 */
 | CPU | ISR 20 次/秒；每次几条指令，CPU 占用可忽略（所有节拍模块里最省） |
 | 节拍范围 | 16 位，0~65535 × 50ms ≈ 3276.8s ≈ 54.6 分钟；取走清零；50ms 粒度 |
 
-与其他模块同时使用：本模块**不占 I/O**，但占 **Timer1 的中断向量**。纯秒表 / 粗节拍工程直接用它；要配 Delay / 毫秒时基就用 Timer1·1ms 模块（互斥）；与 ADC0808 同场时必须合并 50µs ISR 或让位到 Timer2；与 Timer0 节拍 / Music / PWM / KEY / LED 均可同场。
+与其他模块同时使用：本模块**不占 I/O**，但占 **Timer1 的中断向量**。纯秒表 / 粗节拍工程直接用它；要配 Delay / 毫秒时基就用 Timer1·1ms 模块（互斥）；与 ADC0808 同场时改用 Timer1·50µs 模块并把秒表逻辑并入它的 50µs ISR（或让位到 Timer2）；三个 Timer1 模块（1ms / 50ms / 50µs）三选一；与 Timer0 节拍 / Music / PWM / KEY / LED 均可同场。
 
 ---
 
 ## 八、使用边界（防坑清单）
 
-1. **⚠ 别和 Timer1·1ms 模块拷混**：同名 `Timer1.c/.h`、同 `__TIMER1_H__`、同 `Timer1_Init(void)`、同 `Timer1_Routine` 中断 3，但 1ms 版是 `Timer1_GetTick()` 累计毫秒 + 只开 ET1、本模块是 `Timer1_TakeTick()` 取走 50ms 节拍 + `Timer1_Reload()` + **Init 里开 EA**。同一工程只能选一个，拷文件前认准目录。
+1. **⚠ 别和 Timer1·1ms / Timer1·50µs 模块拷混**：三者同名 `Timer1.c/.h`、同 `Timer1_Init(void)`、同 `Timer1_Routine` 中断 3（1ms 与本模块还同 `__TIMER1_H__`），但 1ms 版是 `Timer1_GetTick()`（单数）累计毫秒 + 只开 ET1、本模块是 `Timer1_TakeTick()` 取走 50ms 节拍 + `Timer1_Reload()` + **Init 里开 EA**、50µs 版是 `Timer1_GetTicks()`（复数）8 位 50µs 自由计数 + `Timer1_DelayTicks()` / `Timer1_Take50ms()` + ISR 翻转 `ADC_CLK` + 只开 ET1 + 依赖 `Board.h`。同一工程只能选一个，拷文件前认准目录。
 2. **返回单位是 50ms 节拍数**：毫秒 = 返回值 × 50，1s = 20 tick，1min = 1200 tick；别直接当成毫秒或秒。
 3. **`Timer1_TakeTick()` 取走即清零**：不要连续调两次取"累计值"——第二次拿到的只是两次之间的新增；要累计就在应用层加。
 4. **`Timer1_Reload()` 会丢弃未取走的旧节拍**：旧计数还要用就先 `TakeTick()` 再 Reload；Reload 后从 0 计时并重新对齐下一个 50ms；它不重新配置 TMOD/ET1，须在 `Timer1_Init()` 之后调用。
 5. **`Timer1_Init()` 会开 EA**：初始化中途就可能进 50ms 中断；要求"最后统一开 EA"的工程把 Init 放最后，或删掉 Init 里的 `EA = 1` 由 main 统一开。
-6. **与 Timer1·1ms、ADC0808 的 Timer1 50µs ISR 互斥**：三者同中断号 3 / 向量 0x1B、同 ISR 名；与 1ms 版还同名文件/保护宏/`Timer1_Init()`；ADC 还要 `Timer1_GetTicks()` / `Timer1_DelayTicks()` 且 ISR 翻转 `ADC_CLK`。不能两份 ISR 同编；共存须合并进 50µs ISR 或迁 Timer2。
+6. **与 Timer1·1ms、Timer1·50µs 模块互斥**：三者同中断号 3 / 向量 0x1B、同名 `Timer1.c/.h` / `Timer1_Init()` / 同 ISR；与 1ms 版还同 `__TIMER1_H__`；50µs 版方式 2、ISR 翻转 `ADC_CLK`、用 `Timer1_GetTicks()`（复数）/ `Timer1_DelayTicks()` / `Timer1_Take50ms()`、依赖 `Board.h`、只开 ET1。不能多份 ISR 同编；要 ADC + 秒表就改造 Timer1·50µs 的 50µs ISR，或迁 Timer2。
 7. **不能配 `DelayMs()` / KEY 毫秒时基**：Delay 要 `Timer1_GetTick()`（1ms 累计），本模块没有这个接口、50ms 粒度也不够；需要毫秒请用 Timer1·1ms 或 Timer0 节拍模块。
 8. **12MHz 定标，50ms 已接近 16 位上限**：12MHz 下方式 1 最长 65.535ms，`TIMER1_TICK_MS` 不能直接改 100（会 `#error`）；100ms 用软件数 2 个 tick。11.0592MHz 改 `FOSC` 自动得 `0x4C00`（46080 计数，正好 50ms）。
 9. **16 位计数约 54.6 分钟回绕**：65535 × 50ms ≈ 3276.8s；至少每 54 分钟取一次 `Timer1_TakeTick()`，更长计时在应用层做 32 位累加。
 10. **ISR 只重装 + `tick_50ms++`**；Timer1 是默认低优先级中断，被高优先级 ISR 长时间挡住或 `EA = 0` 期间 tick 不走——50ms 节拍会整体延后，秒表会有相应误差。
 
-> **模块定位**：仓库里第五个纯时基模块，也是粒度最粗、ISR 最省（20 次/秒）的一个——**取走清零的 50ms 节拍数 + `Timer1_Reload()` 对齐清零**，服务的是秒表 / 粗节拍显示这类场景。它和 Timer1·1ms 模块共用 `Timer1.c/.h` 与 `Timer1_Init()` 却语义相反（一个累计只读、一个取走清零；一个只开 ET1、一个连 EA 一起开），还和 ADC0808 的 50µs Timer1 契约共用中断号 3——**Timer1 这个硬件只有一个主人，选型前先看资源表**。
+> **模块定位**：仓库里粒度最粗、ISR 最省（20 次/秒）的纯时基模块——**取走清零的 50ms 节拍数 + `Timer1_Reload()` 对齐清零**，服务的是秒表 / 粗节拍显示这类场景。它和 Timer1·1ms（累计只读、只开 ET1）共用 `Timer1.c/.h` 与 `Timer1_Init()` 却语义相反，还与 Timer1·50µs（ADC 原生 50µs 时钟 / 50µs / 50ms 节拍、同样只开 ET1 但依赖 `Board.h`）同名文件、同 `Timer1_Init()`、同中断 3——**Timer1 三个模块三选一，这个硬件只有一个主人，选型前先看资源表**。

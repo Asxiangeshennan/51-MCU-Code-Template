@@ -73,7 +73,7 @@ EA = 1;             /* ★ 必须：Timer1·1ms 模块的 Timer1_Init() 不碰 E
 
 若工程里已有自己的节拍源，只要提供上面两个接口即可替换，`Delay.c` 一个字都不用改；有两点硬要求：`Timer1_GetTick()` 必须返回**累计值**（差值法依赖它，不能每次取走清零），并且内部要做 16 位读的原子保护（见「六、寄存器速查」）；`Timer1_Init()` 里可以只开 ET1 由 main 开 EA，也可以连 EA 一起开，但必须保证调用 `DelayMs()` 前 `EA = 1`。
 
-> ⚠ 同仓库还有 [Timer1·50ms 模块](../Timer1模块_12MHz_50ms节拍/README.md)（同名 `Timer1.c/.h`、`__TIMER1_H__`、`Timer1_Init()`、同中断 3）：它是 50ms 取走式秒表时基（`Timer1_TakeTick()` / `Timer1_Reload()`，Init 还会开 EA），**不提供 `Timer1_GetTick()`**、50ms 粒度也配不了 `DelayMs()`——别拷错文件，两者只能选一个。
+> ⚠ 同仓库还有 [Timer1·50ms 模块](../Timer1模块_12MHz_50ms节拍/README.md)（秒表）与 [Timer1·50µs 模块](../Timer1模块_12MHz_50us节拍_10kHzADC时钟/README.md)（ADC 时钟）：三者同名 `Timer1.c/.h`、`Timer1_Init()`、同中断 3 与 ISR，只能选一个；50ms 版是取走式秒表（`Timer1_TakeTick()` / `Timer1_Reload()`，Init 开 EA），50µs 版是 ADC 原生 50µs ISR（`Timer1_GetTicks()` / `Timer1_DelayTicks()` / `Timer1_Take50ms()`，只开 ET1 但依赖 `Board.h`）——**两者都没有 `Timer1_GetTick()`（16 位累计毫秒）**，粒度 / 接口也配不了 `DelayMs()`，别拷错文件。
 
 ---
 

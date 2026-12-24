@@ -224,11 +224,11 @@ void main(void)
 >
 > 若用 **12MHz 2ms 版**（[Timer0模块_12MHz_2ms节拍](../Timer0模块_12MHz_2ms节拍/README.md)）：先补上源码漏掉的 `TMOD |= 0x01;`；`Timer0_TakeTick()` 返回的是 **2ms 节拍数**（与 1ms 版同名但单位不同），不能直接当 10ms 用——每累计 5 个 tick 调一次 `KEY_Scan()`（示例见该 README 4.3）。
 >
-> 若用 **Timer1·1ms 模块**（[Timer1模块_12MHz_1ms节拍](../Timer1模块_12MHz_1ms节拍/README.md)，Timer1 空闲、Timer0 被 Music/PWM 占用时）：`Timer1_GetTick()` 是累计毫秒、不清零，要做差值累加，每满 10ms 调一次 `KEY_Scan()`（示例见该 README 4.4）；`Timer1_Init()` 后 main 要补 `EA = 1`；与 ADC0808 的 Timer1 50µs ISR 互斥。别拿同名文件的 Timer1·50ms 模块（50ms 取走式秒表时基，没有 `Timer1_GetTick()`，粒度也不够）。
+> 若用 **Timer1·1ms 模块**（[Timer1模块_12MHz_1ms节拍](../Timer1模块_12MHz_1ms节拍/README.md)，Timer1 空闲、Timer0 被 Music/PWM 占用时）：`Timer1_GetTick()` 是累计毫秒、不清零，要做差值累加，每满 10ms 调一次 `KEY_Scan()`（示例见该 README 4.4）；`Timer1_Init()` 后 main 要补 `EA = 1`；与 ADC0808 的 Timer1 50µs ISR 互斥。别拿同名文件的 Timer1·50ms / Timer1·50µs 模块（50ms 取走式秒表、50µs ADC 时钟 + 8 位 50µs 自由计数；都没有 `Timer1_GetTick()`，粒度也不够）。
 
 > **不要自己再写一个 `Timer0_ISR`** —— 仓库的 Timer0 节拍模块已经有 `Timer0_Routine(void) interrupt 1`；重复定义会编译冲突。
 
-> **Timer0 与 Music/PWM 的冲突**：三个节拍变体（10ms/1ms/2ms 三选一；1ms 与 2ms 还同名 `Timer0_TakeTick()`、单位不同）、Music、PWM 同中断向量（PWM 与三个节拍模块都自带同名 `Timer0.c/.h`），只能选一个。用节拍模块时 Music/PWM 当前项目不加入（或把其中一个迁 Timer2）；不用节拍模块时：Timer1 空闲可用 Timer1·1ms 模块按差值每 10ms 调一次；Timer1 归 ADC 时从它的 50µs tick ÷200 分频。
+> **Timer0 与 Music/PWM 的冲突**：三个节拍变体（10ms/1ms/2ms 三选一；1ms 与 2ms 还同名 `Timer0_TakeTick()`、单位不同）、Music、PWM 同中断向量（PWM 与三个节拍模块都自带同名 `Timer0.c/.h`），只能选一个。用节拍模块时 Music/PWM 当前项目不加入（或把其中一个迁 Timer2）；不用节拍模块时：Timer1 空闲可用 Timer1·1ms 模块按差值每 10ms 调一次；Timer1 归 ADC 时用 Timer1·50µs 模块，或在它的 50µs ISR 里再 ÷200 分频出 10ms。
 >
 > 另外，Music 的 Timer0 在静音时 `TR0=0` 会停表 —— 它自己不能兼任系统 10ms 节拍。
 
