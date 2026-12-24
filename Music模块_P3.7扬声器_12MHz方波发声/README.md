@@ -436,7 +436,7 @@ else
 | 特殊功能寄存器 | TMOD **低半字节**（不碰 T1 配置）、TH0/TL0/TR0/TF0/ET0、P3_7 位 |
 | 电流 | 引脚直驱 µA~mA 级（仿真够用、实机音量小）；三极管放大后由发声器件自定 |
 
-与 [Delay](../Delay模块_Timer1节拍驱动_差值毫秒延时/README.md)、[KEY](../KEY模块_P1.4~P1.7_按下为低/README.md)、[LED](../LED模块_P0P2_低电平点亮/README.md) 同时使用：21 个 I/O + **Timer0 + Timer1 双定时器** + ET0/ET1/EA + 约 12B RAM，无资源竞争；但 **Timer2 成了定时器里最后一个空位**（数码管 / 硬件 PWM / 串口波特率都在盯它），后续模块落地前先做让位规划。
+与 [Delay](../Delay模块_Timer1节拍驱动_差值毫秒延时/README.md)、[KEY](../KEY模块_P1.4~P1.7_按下为低/README.md)、[LED](../LED模块_P0P2_低电平点亮/README.md) 同时使用：21 个 I/O + **Timer0 + Timer1 双定时器** + ET0/ET1/EA + 约 12B RAM，无资源竞争；但 **Timer2 成了定时器里最后一个空位**（数码管 / 硬件 PWM / 串口波特率都在盯它），后续模块落地前先做让位规划。注：[UART 模块](../UART模块_P3.0P3.1_9600bps_11.0592MHz_中断收发/README.md) 已用 Timer1 做波特率，与 Delay（`Music_PlaySong()` 需要）所需的 Timer1 冲突；`Music_Note()` 单音发声不依赖 Delay，不受影响。
 
 ---
 

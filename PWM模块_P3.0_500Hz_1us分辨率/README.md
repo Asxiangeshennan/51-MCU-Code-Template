@@ -14,7 +14,7 @@
 | 依赖 | `Board.h`（`PWM_OUT` / `FOSC_HZ`；本仓库放在 ADC 目录，见步骤 1）；模块自带 `Timer0.c/.h`（初始化）+ `PWM.c` 内的 Timer0 ISR |
 | 前置条件 | ① 先 `PWM_Init()`（它负责启动 Timer0）；② **EA 由系统初始化最后统一打开**；③ 不要在 ISR 里调用 `PWM_SetPulseUs()`；④ **12MHz、12T 定标**（1 计数 = 1µs）；⑤ P3.0 是逻辑输出，驱动 LED/电机要加驱动级 |
 | 性能 | 500Hz，2000 级（1µs）分辨率；占空比 = `pulse_us / 2000`；ISR 频率 500~1000 次/秒（取决于占空比） |
-| 冲突提醒 | **Timer0 与 Music、两个事件版 KEY 的毫秒时基互斥**；P3.0 与串口下载互斥（见使用边界） |
+| 冲突提醒 | **Timer0 与 Music、两个事件版 KEY 的毫秒时基互斥**；P3.0 与串口下载 / UART RXD 互斥（UART 固定用 P3.0/P3.1；同场把 `PWM_OUT` 改到空闲脚，见使用边界） |
 
 配套模块：[Music模块_P3.7扬声器_12MHz方波发声](../Music模块_P3.7扬声器_12MHz方波发声/README.md)（同样占用 Timer0，**互斥**）；[ADC模块_ADC0808_P1数据_P2.4时钟_P2.5启动_P2.6EOC_P2.7OE](../ADC模块_ADC0808_P1数据_P2.4时钟_P2.5启动_P2.6EOC_P2.7OE/README.md)（提供 `Board.h`，Timer1 与 PWM 不冲突）；[KEY模块_P3.2~P3.5_4键定时消抖事件](../KEY模块_P3.2~P3.5_4键定时消抖事件/README.md)（毫秒时基同样盯着 Timer0）。
 
@@ -409,14 +409,14 @@ ADC 采样 → PID/阈值 → PWM 脉宽，就是最简单的闭环（温控、�
 | CPU | ISR 500~1000 次/秒；每次几十条指令，约占 CPU 3~5%（12MHz，视占空比） |
 | 分辨率 | 1µs / 2000µs = **0.05%**；2000 级 |
 
-与其他模块同时使用：PWM 占 **Timer0 + P3.0**。Timer0 与 Music、两个事件版 KEY 的毫秒时基**直接冲突**；P3.0 与串口下载冲突。P1/P2/P3.2~P3.5/P3.7 都不碰，引脚上只多一个 P3.0。完整冲突表见仓库根 README「硬件资源速记」。
+与其他模块同时使用：PWM 占 **Timer0 + P3.0**。Timer0 与 Music、两个事件版 KEY 的毫秒时基**直接冲突**；P3.0 与串口下载 / UART RXD 冲突（UART 用 Timer1 做波特率，与 PWM 的 Timer0 不冲突；只要把 `PWM_OUT` 改到空闲脚即可与 UART 同场）。P1/P2/P3.2~P3.5/P3.7 都不碰，引脚上只多一个 P3.0。完整冲突表见仓库根 README「硬件资源速记」。
 
 ---
 
 ## 六、使用边界（防坑清单）
 
 1. **Timer0 只能有一个主人**：Music 也占 Timer0，两个事件版 KEY 的毫秒时基也默认来自 Timer0；Music 与 PWM 本身不同时使用，所以实际是"PWM 或 Music"与"KEY 时基"之间的二选一/让位（见步骤 1 与根 README 冲突表）。
-2. **P3.0 是 RXD / 下载脚**：PWM 持续翻转可能干扰 STC 冷启动下载。下载时先让 PWM 停（不调 `PWM_Init` 或把 `PWM_OUT` 改脚），或改用其他引脚。
+2. **P3.0 是 RXD / 下载脚**：PWM 持续翻转可能干扰 STC 冷启动下载。下载时先让 PWM 停（不调 `PWM_Init` 或把 `PWM_OUT` 改脚），或改用其他引脚；用 [UART 模块](../UART模块_P3.0P3.1_9600bps_11.0592MHz_中断收发/README.md) 时它固定占 P3.0(RXD)/P3.1(TXD)，同场必须先把 `Board.h` 的 `PWM_OUT` 改到空闲脚。
 3. **EA 由 main 最后打开**：`PWM_Init()` 只开 ET0，不开 EA；忘了 `EA=1` 就永远没有 PWM 输出，且没有任何报错。
 4. **不要在 ISR 里调 `PWM_SetPulseUs()`**：它会关 EA 写 16 位变量；在 ISR 里关中断会破坏 PWM 自己的边沿时序。
 5. **12MHz 定标**：换 11.0592MHz 必须按步骤 5 重算周期/脉宽，否则频率和分辨率都变。

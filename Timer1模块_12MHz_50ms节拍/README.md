@@ -18,7 +18,7 @@
 | 对外接口 | `void Timer1_Init(void)` —— Timer1 方式 1、50ms 中断、**清节拍并起表**、开 ET1 + **EA**；`void Timer1_Reload(void)` —— 停表 → 清节拍 → 重装 → 起表（对齐时基，丢弃未取走的旧节拍）；`unsigned int Timer1_TakeTick(void)` —— **取走并清零** 16 位计数，返回 **50ms 节拍数** |
 | 占用引脚 | **无**（纯片上定时器） |
 | 占用片上资源 | **Timer1**（方式 1，16 位，中断号 3 / 向量 0x1B）+ ET1/EA + 约 2B RAM + 约 0.2KB ROM；ISR 20 次/秒 |
-| 依赖 | 无（仅 `REGX51.H`）；**与 Timer1·1ms、Timer1·50µs 模块互斥**（三者都占 Timer1 / 中断号 3；三者同名 `Timer1.c/.h`、`Timer1_Init()`、`Timer1_Routine`，1ms 与 50ms 还同 `__TIMER1_H__`；1ms 版 `Timer1_GetTick()` 累计毫秒 + 只开 ET1，50µs 版方式 2 + `Timer1_GetTicks()` / `Timer1_DelayTicks()` / `Timer1_Take50ms()` + ISR 翻转 `ADC_CLK` + 只开 ET1 + 依赖 `Board.h`）；与 Timer0 节拍 / Music / PWM / KEY / LED 不冲突 |
+| 依赖 | 无（仅 `REGX51.H`）；**与 Timer1·1ms、Timer1·50µs 模块互斥**（三者都占 Timer1 / 中断号 3；三者同名 `Timer1.c/.h`、`Timer1_Init()`、`Timer1_Routine`，1ms 与 50ms 还同 `__TIMER1_H__`；1ms 版 `Timer1_GetTick()` 累计毫秒 + 只开 ET1，50µs 版方式 2 + `Timer1_GetTicks()` / `Timer1_DelayTicks()` / `Timer1_Take50ms()` + ISR 翻转 `ADC_CLK` + 只开 ET1 + 依赖 `Board.h`）；与 Timer0 节拍 / Music / PWM / KEY / LED 不冲突（**UART 波特率也占 Timer1，互斥**） |
 | 前置条件 | ① 先 `Timer1_Init()`（它已把 ET1、EA 打开）；② `Timer1_TakeTick()` 返回的是 **50ms 节拍数**（毫秒 = ×50，1s = 20 tick）；③ 至少每 **约 54.6 分钟** 取一次（16 位回绕）；④ `Timer1_Reload()` 会**丢弃未取走的旧节拍**并重启定时器；⑤ 不能与 Timer1·1ms / Timer1·50µs 模块同时编译 |
 | 时间基准 | **12MHz / 12T**：50ms = 50000 个机器周期，重装值 `65536 − 50000 = 15536 = 0x3CB0`；11.0592MHz 改 `FOSC` 后正好 46080 个计数 = `0x4C00`（精确 50ms） |
 | 节拍范围 | 16 位，0~65535 个 50ms ≈ **3276.8s ≈ 54.6 分钟** 回绕；取走即清零；50ms 粒度，秒表 1s = 20 tick |
@@ -332,18 +332,19 @@ Timer1_Init();      /* 方式1、50ms 重装、清节拍起表、ET1=1、EA=1 */
 
 改周期后 `Timer1_TakeTick()` 返回的"1 个 tick"含义跟着变，所有换算（1s = 多少个 tick、`× 周期` 得毫秒）都要同步改。
 
-### 步骤 4：Timer1 只有一个主人——与 Timer1·1ms、Timer1·50µs 互斥
+### 步骤 4：Timer1 只有一个主人——与 Timer1·1ms、Timer1·50µs、UART 互斥
 
 本模块、**Timer1·1ms 模块**、**Timer1·50µs 模块**都实现 Timer1 初始化 + ISR，中断号同为 3、向量同为 0x1B，三者**同名 `Timer1.c/.h`、`Timer1_Init(void)`、`Timer1_Routine` 中断**，只能选一个：
 
 - 本模块与 Timer1·1ms：二者还同 `__TIMER1_H__`；`Timer1_Init()` 的 EA 行为相反（本模块开 EA，1ms 版不碰 EA），接口也不同（`Timer1_TakeTick()` / `Timer1_Reload()` vs `Timer1_GetTick()`）；
 - 本模块与 Timer1·50µs：方式 2、50µs 中断，ISR 每 50µs 翻转 `ADC_CLK`（P2.4），用 `Timer1_GetTicks()`（复数）/ `Timer1_DelayTicks(n)` / `Timer1_Take50ms()`，**依赖 `Board.h`**、只开 ET1——这些本模块都没有；
+- **UART 模块**（[README](../UART模块_P3.0P3.1_9600bps_11.0592MHz_中断收发/README.md)）用 Timer1 方式 2 做 9600bps 波特率（`TR1 = 1`、不开 ET1），同样独占 Timer1：与本模块、Timer1·1ms / 50µs、Delay、ADC0808 都互斥；
 - **纯秒表 / 粗节拍工程**：直接用本模块；
 - **纯 Delay / 要毫秒时基**：用 Timer1·1ms 模块（本模块没有 `Timer1_GetTick()`，也配不了 `DelayMs`）；
 - **纯 ADC0808 / 要 50µs 延时与 50ms 采样事件**：用 Timer1·50µs 模块；
 - **秒表 + ADC 同场**：用 Timer1·50µs 模块的 50µs ISR（已含 `Timer1_Take50ms()` 每 50ms 事件），把秒表所需的 `TakeTick` / `Reload` 语义并进去（50ms = 1000 个 50µs tick，参考本模块 6.3 与 [ADC README](../ADC模块_ADC0808_P1数据_P2.4时钟_P2.5启动_P2.6EOC_P2.7OE/README.md) 步骤 1 的思路），或把其中一个迁到 Timer2；
 - 与 Timer0 三个节拍变体、Music、PWM、KEY、LED **不冲突**；本模块也不动 Timer0 的 `TMOD` 低半字节；
-- 后续串口若用 Timer1 做波特率，同样要与本模块二选一 / 让位。
+- 仓库的 [UART 模块](../UART模块_P3.0P3.1_9600bps_11.0592MHz_中断收发/README.md) 用 Timer1 方式 2 做波特率（`TR1 = 1`、无 ET1）：同样独占 Timer1，与本模块二选一；要 UART + 秒表需把 UART 波特率改到 Timer2 或在 50µs ISR 里并秒表逻辑。
 
 ### 步骤 5：EA 的开关时机与临界区
 

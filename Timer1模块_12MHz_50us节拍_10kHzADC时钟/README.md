@@ -18,7 +18,7 @@
 | 对外接口 | `void Timer1_Init(void)` —— Timer1 方式 2（8 位自动重装）、50µs 中断、`ADC_CLK` 每 50µs 翻转、只开 ET1（**EA 由 main 开**）；`unsigned char Timer1_Take50ms(void)` —— 距上次返回 1 后计数变化则返回 `1`（50ms 事件，**合并**错过的多次）；`unsigned char Timer1_GetTicks(void)` —— 8 位 **50µs 自由计数**（回绕）；`void Timer1_DelayTicks(unsigned char ticks)` —— 阻塞等待 `ticks` 个 50µs 节拍 |
 | 占用引脚 | **无专用 I/O**；ISR 每 50µs 翻转 `Board.h` 的 `ADC_CLK`（默认 **P2.4**，接 ADC0808 的 CLK）；换脚只改 `Board.h` |
 | 占用片上资源 | **Timer1**（方式 2，8 位自动重装，中断号 3 / 向量 0x1B）+ ET1（EA 由 main 开）+ `PT1 = 0` 低优先级 + ISR `using 2`（寄存器组 2，8B RAM；嵌套时 PWM 可抢占）+ 约 5B 静态 RAM + 约 0.25KB ROM；ISR 20kHz |
-| 依赖 | `Board.h`（`FOSC_HZ` / `ADC_CLK`，仓库中位于 ADC 目录，也可自建）；`Timer1.h`；**与 Timer1·1ms、Timer1·50ms 模块互斥**（同 Timer1 / 中断号 3 / 同 `Timer1_Routine` / 同名 `Timer1.c/.h` / 同 `Timer1_Init(void)`）；与 Timer0 节拍 / Music / PWM / KEY / LED 不冲突（`PT1 = 0` 低优先级，PWM 可抢占） |
+| 依赖 | `Board.h`（`FOSC_HZ` / `ADC_CLK`，仓库中位于 ADC 目录，也可自建）；`Timer1.h`；**与 Timer1·1ms、Timer1·50ms 模块互斥**（同 Timer1 / 中断号 3 / 同 `Timer1_Routine` / 同名 `Timer1.c/.h` / 同 `Timer1_Init(void)`）；与 Timer0 节拍 / Music / PWM / KEY / LED 不冲突（`PT1 = 0` 低优先级，PWM 可抢占；**UART 波特率也占 Timer1，互斥**） |
 | 前置条件 | ① 工程 Include Paths 里有 `Board.h`；② `Timer1_Init()` 后 **main 里 `EA = 1`**；③ `Timer1_GetTicks()` / `Timer1_DelayTicks()` 都要求 `EA = 1` 计数才会走；④ `Timer1_Take50ms()` 只在单一上下文（主循环）调用，且至少每 **12.8s** 调一次（8 位 50ms 计数回绕）；⑤ `Timer1_GetTicks()` 差值窗口 < 256 tick = **12.8ms**；⑥ 不要与另外两个 Timer1 模块同时编译 |
 | 时间基准 | **12MHz / 12T**：50µs = 50 个机器周期，方式 2 重装值 `256 − 50 = 206 = 0xCE`（`TH1 = TL1 = 0xCE`）；改 `Board.h` 的 `FOSC_HZ` 为 11059200 自动得 46 计数 / `0xD2`（≈49.91µs，−0.17%） |
 | 计数范围 | 50µs 自由计数：8 位，0~255，**12.8ms 回绕**；50ms 事件计数：8 位，**约 12.8s 回绕**（`timer1_50ms_count`）；50ms 分频：`TICKS_50MS = 50000 / 50 = 1000` 个 50µs |
@@ -390,17 +390,17 @@ EA = 1;             /* ★ 总中断由 main 开关；漏了 50µs 中断不进�
 - 改成 20µs：重装 `0xEC`（236），`ADC_CLK` 变 25kHz，但 ISR 变 50kHz（12MHz 下每 20µs 只有 20 个机器周期）——**不现实**；
 - `TICKS_50MS = 50000 / TIMER1_TICK_US` 是整数除法：想保持 50ms 事件精确，选 50000 的约数（20 / 50 / 100 / 125 / 250 µs）。
 
-### 步骤 4：Timer1 只有一个主人——与 Timer1·1ms、Timer1·50ms 三选一
+### 步骤 4：Timer1 只有一个主人——与 Timer1·1ms、Timer1·50ms、UART 互斥
 
-三个模块都实现 Timer1 初始化 + ISR，中断号同为 3、向量同为 0x1B，且**同名 `Timer1.c/.h`、同名 `Timer1_Init(void)`、同名 `Timer1_Routine` 中断**：
+三个节拍模块都实现 Timer1 初始化 + ISR，中断号同为 3、向量同为 0x1B，且**同名 `Timer1.c/.h`、同名 `Timer1_Init(void)`、同名 `Timer1_Routine` 中断**；此外 UART 也用 Timer1 做波特率发生器：
 
 - 本模块：50µs、方式 2、`Timer1_GetTicks()` / `Timer1_DelayTicks()` / `Timer1_Take50ms()`、只开 ET1、依赖 `Board.h`；
 - Timer1·1ms：1ms、方式 1、`Timer1_GetTick()`（累计毫秒、16 位）、只开 ET1、仅 `REGX51.H`；
 - Timer1·50ms：50ms、方式 1、`Timer1_TakeTick()` + `Timer1_Reload()`、**Init 会开 EA**、仅 `REGX51.H`；
 - **只能编译一个**。用 ADC0808 就必须用本模块（或自己写等价的 50µs ISR）；用 Delay 就用 Timer1·1ms；秒表用 Timer1·50ms；
 - **要 ADC + Delay 同场**：按 [ADC README](../ADC模块_ADC0808_P1数据_P2.4时钟_P2.5启动_P2.6EOC_P2.7OE/README.md) 步骤 1，在本模块的 50µs ISR 里加一个 ÷20 的 1ms 累计计数 + `Timer1_GetTick()`（接口照 1ms 版），一份 ISR 同时喂 ADC 与 Delay（见扩展路线 6.1）；
-- 与 Timer0 三个节拍变体、Music、PWM、KEY、LED **不冲突**（`PT1 = 0` 低优先级，PWM 可抢占；`using 2` 避免嵌套抢寄存器）；本模块只动 `TMOD` 高半字节，保留 Timer0 配置；
-- 后续串口若用 Timer1 做波特率，同样要与这三个模块二选一 / 让位。
+- **UART 模块**（[README](../UART模块_P3.0P3.1_9600bps_11.0592MHz_中断收发/README.md)）把 Timer1 设为方式 2、`TH1 = TL1 = 0xFD`、`TR1 = 1`（不开 ET1、无 Timer1 中断）做 9600bps 波特率：Timer1 外设被它独占，与本模块、Timer1·1ms / 50ms、Delay、ADC0808 全部互斥（若本模块 ET1 开着，307.2kHz 溢出率会拖死 CPU）；要 ADC + UART 同场，只能把 UART 波特率改到 Timer2（UART README 步骤 4）；
+- 与 Timer0 三个节拍变体、Music、PWM、KEY、LED **不冲突**（`PT1 = 0` 低优先级，PWM 可抢占；`using 2` 避免嵌套抢寄存器）；本模块只动 `TMOD` 高半字节，保留 Timer0 配置。
 
 ### 步骤 5：EA 开关、优先级与寄存器组
 

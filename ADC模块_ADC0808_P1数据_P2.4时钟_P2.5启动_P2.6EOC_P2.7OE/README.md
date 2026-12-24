@@ -11,7 +11,7 @@ ADC0808 并口采样模块（时序型中厚模块）：**P1 整口当 8 位数�
 | 对外接口 | `void ADC0808_Init(void)` —— 控制脚归零、P1 置输入态；`unsigned int ADC0808_Read(void)` —— 启动一次转换并等待完成，返回 0~255，超时返回 `0xFFFF` |
 | 占用引脚 | **P1.0~P1.7**（DIP40 第 1~8 脚，8 位数据总线，OUT8~OUT1 → P1.0~P1.7）+ **P2.4**（CLK）、**P2.5**（START+ALE）、**P2.6**（EOC）、**P2.7**（OE），共 12 个 I/O |
 | 占用片上资源 | **Timer1**（50µs 节拍，ISR 兼做 10kHz ADC 时钟）+ 约 2B RAM + 约 0.3KB ROM；**无自有中断向量**（借用 Timer1 的 ET1/EA） |
-| 依赖 | `Timer1.h` —— 需要 `Timer1_GetTicks()`（50µs 计数）与 `Timer1_DelayTicks()`，且 **ISR 必须翻转 `ADC_CLK`**；**原生配套 `Timer1模块_12MHz_50us节拍_10kHzADC时钟`**（方式 2、`Timer1_GetTicks()` / `Timer1_DelayTicks()` + ISR 翻转 `ADC_CLK`，另送 50ms 事件 `Timer1_Take50ms()`）；`Board.h`（自带，两模块共用）；其它 Timer1 模块（1ms / 50ms）不满足 50µs 契约，不能替代 |
+| 依赖 | `Timer1.h` —— 需要 `Timer1_GetTicks()`（50µs 计数）与 `Timer1_DelayTicks()`，且 **ISR 必须翻转 `ADC_CLK`**；**原生配套 `Timer1模块_12MHz_50us节拍_10kHzADC时钟`**（方式 2、`Timer1_GetTicks()` / `Timer1_DelayTicks()` + ISR 翻转 `ADC_CLK`，另送 50ms 事件 `Timer1_Take50ms()`）；`Board.h`（自带，两模块共用）；其它 Timer1 模块（1ms / 50ms）不满足 50µs 契约，不能替代；**UART 模块用 Timer1 做波特率，与 ADC 同样互斥** |
 | 前置条件 | ① **先 `Timer1_Init()` 再读**（时钟与超时都靠它）；② `ADC0808_Init()` 调用一次；③ 模拟输入 0~VREF，`VREF+` 接 +5V；④ ADD A/B/C 接地 → 只采 IN0 |
 | 性能 | 10kHz 时钟下单次转换约 6.4ms，整次读取约 6.5~6.7ms，**约 150 次/秒**；8 位分辨率，1 LSB ≈ 19.5mV（VREF=5V） |
 
@@ -553,7 +553,7 @@ unsigned int ADC0808_ReadEma(void)
 
 - **最快验证（不依赖任何显示模块）**：把 8 颗 LED 直接接 P0（低电平点亮），`P0 = ~(unsigned char)v;` —— 二进制读数一目了然。注意这是**裸端口操作**，绕过了 LED 模块；要和 LED 模块共存得先解决 P2.4~P2.7 冲突。
 - **数码管**：`Nixie` 模块（待建）显示十进制电压；P0/P2 冲突同样要先让位。
-- **串口**：`printf` 风格上报 `"ADC=%u\r\n"`，配合 UART 模块（待建）；注意 UART 常用 Timer1 做波特率，与 ADC 冲突（见根 README 建议模块表）。
+- **串口**：`printf` 风格上报 `"ADC=%u\r\n"`，可配 [UART 模块](../UART模块_P3.0P3.1_9600bps_11.0592MHz_中断收发/README.md)（11.0592MHz、9600bps、P3.0/P3.1）；注意 UART 用 Timer1 做波特率发生器，**与 ADC 的 Timer1 50µs 契约互斥**（要同场需把 UART 波特率改到 Timer2，见 UART README 步骤 4）。
 - **换算成毫伏**（整数运算，避免浮点）：
 
 ```c
@@ -601,7 +601,7 @@ unsigned int mv = (unsigned int)((unsigned long)v * 5000UL / 256UL);   /* 0~4990
 | 采样率 | 约 **150 次/秒**（10kHz 时钟） |
 | 模拟指标 | 8 位，0~VREF（默认 5V），1 LSB ≈ 19.5mV，精度约 ±1 LSB |
 
-与仓库其他模块同时使用：ADC 是第一个引入**硬冲突**的模块 —— P1 与 KEY、P2.4~P2.7 与 LED、Timer1 上它与 Delay（需合并 50µs ISR）以及另外两个 Timer1 模块（1ms / 50ms）互斥；50µs 契约由 [Timer1·50µs 模块](../Timer1模块_12MHz_50us节拍_10kHzADC时钟/README.md) 原生提供。完整冲突表与一组可行的让位方案见仓库根 README「硬件资源速记」；ADC 与既有模块的配对中，**ADC + Music 是唯一零冲突组合**。
+与仓库其他模块同时使用：ADC 是第一个引入**硬冲突**的模块 —— P1 与 KEY、P2.4~P2.7 与 LED、Timer1 上它与 Delay（需合并 50µs ISR）以及另外两个 Timer1 模块（1ms / 50ms）和 UART 模块（Timer1 波特率）互斥；50µs 契约由 [Timer1·50µs 模块](../Timer1模块_12MHz_50us节拍_10kHzADC时钟/README.md) 原生提供。完整冲突表与一组可行的让位方案见仓库根 README「硬件资源速记」；ADC 与既有模块的配对中，**ADC + Music 是唯一零冲突组合**。
 
 ---
 
