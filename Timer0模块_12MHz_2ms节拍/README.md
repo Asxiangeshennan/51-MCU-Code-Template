@@ -18,7 +18,7 @@
 | 时间基准 | **12MHz / 12T**：2ms = 2000 个机器周期，重装值 `65536 − 2000 = 63536 = 0xF830`；11.0592MHz 时 `65536 − 1843 = 63693 = 0xF8CD`（改 `FOSC` 自动算） |
 | 节拍范围 | 16 位计数，0~65535 个 2ms = **最长 131.07s** 回绕；取走即清零 |
 
-配套模块：[Timer0模块_12MHz_1ms节拍](../Timer0模块_12MHz_1ms节拍/README.md)（1ms 版，**同名 `Timer0_TakeTick()` 但返回毫秒**，互斥）；[Timer0模块_11.0592MHz_10ms节拍](../Timer0模块_11.0592MHz_10ms节拍/README.md)（10ms 版，返回节拍数，互斥）；[KEY模块_P3.2~P3.5_4键定时消抖事件](../KEY模块_P3.2~P3.5_4键定时消抖事件/README.md)（`elapsed_ms` 要毫秒 → 本模块 ×2）；[KEY模块_P1.0_单键定时消抖事件](../KEY模块_P1.0_单键定时消抖事件/README.md)（10ms 调用 → 本模块每 5 个 tick 调一次）。
+配套模块：[Timer0模块_12MHz_1ms节拍](../Timer0模块_12MHz_1ms节拍/README.md)（1ms 版，**同名 `Timer0_TakeTick()` 但返回毫秒**，互斥）；[Timer0模块_11.0592MHz_10ms节拍](../Timer0模块_11.0592MHz_10ms节拍/README.md)（10ms 版，返回节拍数，互斥）；[KEY模块_P3.2~P3.5_4键定时消抖事件](../KEY模块_P3.2~P3.5_4键定时消抖事件/README.md)（`elapsed_ms` 要毫秒 → 本模块 ×2）；[KEY模块_P1.0_单键定时消抖事件](../KEY模块_P1.0_单键定时消抖事件/README.md)（10ms 调用 → 本模块每 5 个 tick 调一次）；[计数模块_INT0INT1_下降沿计数_999饱和](../计数模块_INT0INT1_下降沿计数_999饱和/README.md)（`Counter_Scan(elapsed_ms)` 要毫秒 → 同样 `Timer0_TakeTick() * 2U`，与 `Key_Scan` 共用一次取出的值）。
 
 ---
 
@@ -213,6 +213,16 @@ Key_Scan(Timer0_TakeTick() * 2U);   /* 2ms × 2 = 毫秒，直接传 */
 
 > **不要写 `Key_Scan(Timer0_TakeTick())`** —— 那会把 2ms 当成 1ms，消抖 10ms 变 5ms、长按 1000ms 变 500ms（1ms 版才是直接传）。
 
+计数模块 [Counter](../计数模块_INT0INT1_下降沿计数_999饱和/README.md) 的 `Counter_Scan(elapsed_ms)` 同样要毫秒：与 4 键事件 KEY 同用时**只取一次** `Timer0_TakeTick()` 存变量，乘 2 后分别传：
+
+```c
+unsigned int elapsed = Timer0_TakeTick() * 2U;  /* 2ms 节拍 → 毫秒，取一次两处共用 */
+Key_Scan(elapsed);
+Counter_Scan(elapsed);
+```
+
+> 不传 `elapsed_ms` 或把 2ms 节拍当毫秒传：Counter 的释放复臂窗口会从 10ms 变成 5ms（及时复臂、抗抖变差）或永远等不到（不复臂，每键只计 1 次）。
+
 ### 4.3 喂单键 KEY（每 5 个 tick 调一次）
 
 单键版要求每 10ms 调一次 `KEY_Scan()`；2ms 节拍 → **每 5 个 tick**：
@@ -363,7 +373,7 @@ ISR 只 `tick_2ms++`，主循环取走后置标志；不要在 ISR 里做业务�
 ## 八、使用边界（防坑清单）
 
 1. **⚠️ 先修 `TMOD |= 0x01;`**：源码只做了 `TMOD &= 0xF0;`，落在方式 0（13 位），2ms 会变成约 240µs；不修则所有定时都不对。
-2. **返回单位是 2ms 节拍数**：毫秒 = 返回值 × 2；喂 4 键事件 KEY 要 `Key_Scan(Timer0_TakeTick() * 2U)`，喂单键 KEY 每 5 个 tick 调一次。
+2. **返回单位是 2ms 节拍数**：毫秒 = 返回值 × 2；喂 4 键事件 KEY 要 `Key_Scan(Timer0_TakeTick() * 2U)`，喂 Counter 的 `Counter_Scan()` 同样 ×2（同用时只取一次存变量，分别传），喂单键 KEY 每 5 个 tick 调一次。
 3. **同名不同单位**：1ms 版和 2ms 版都叫 `Timer0_TakeTick()`，一个返回毫秒、一个返回 2ms 节拍数；换模块必须同时换换算。
 4. **`Timer0_TakeTick()` 无条件 `EA=1`**：不是保存/恢复；不要在关中断临界区里调用，也不要指望它保持 EA=0。
 5. **至少每 131s 取一次**：16 位计数回绕；超过 131s 会丢计数。

@@ -241,6 +241,15 @@ if (n) Key_Scan((unsigned int)n * 10U);
 
 > **最常见的错**：`Key_Scan(Timer0_TakeTicks())`——把 1 个 tick 当成 1ms，消抖 10ms 变 100ms，长按 1000ms 变 10s。**必须 ×10 或逐 tick 调用。**
 
+计数模块 [Counter](../计数模块_INT0INT1_下降沿计数_999饱和/README.md) 的 `Counter_Scan(elapsed_ms)` 也要**毫秒增量**，换算规则完全相同（原生配 12MHz 1ms 版；这里必须把 10ms 节拍 ×10 或逐 tick 传 10）。与 4 键事件 KEY 同用时只取一次 `Timer0_TakeTicks()`，按同一种方式换算后分别传给 `Key_Scan` 与 `Counter_Scan`：
+
+```c
+unsigned char n = Timer0_TakeTicks();
+while (n--) { Key_Scan(10); Counter_Scan(10); }   /* 或一次传 n * 10U */
+```
+
+> 直接把 `Timer0_TakeTicks()` 传给 `Counter_Scan()`：释放复臂窗口从 10ms 被放大成 100ms（松开后很久才允许下一次计数，快速连按会丢计）。
+
 ### 4.4 软定时器 / 多任务
 
 ```c
@@ -374,7 +383,7 @@ ISR 里只 `tick++`，主循环取走后置标志；不要在 ISR 里做业务�
 
 ## 八、使用边界（防坑清单）
 
-1. **返回单位是 10ms 节拍，不是毫秒**：`Timer0_TakeTicks()` 返回 1 表示 10ms；给 `Key_Scan(elapsed_ms)` 必须 `×10` 或逐 tick 传 10。
+1. **返回单位是 10ms 节拍，不是毫秒**：`Timer0_TakeTicks()` 返回 1 表示 10ms；给 `Key_Scan(elapsed_ms)` 或 `Counter_Scan(elapsed_ms)` 必须 `×10` 或逐 tick 传 10（同用时只取一次、同一种换算分别传）。
 2. **至少每 2.55s 取一次**：8 位计数回绕，超过 2.56s 无法区分过了几个周期，任务会丢。
 3. **与其余 Timer0 实现互斥**：1ms / 2ms 节拍变体同中断向量且同名 `Timer0.c/.h`；Music/PWM 同中断向量（PWM 还自带同名 `Timer0.c/.h`）。Music 与 PWM 本身不同时用，三个节拍变体也只选一个，所以实际是"节拍 vs 其中之一"的二选一。
 4. **`Timer0_Init()` 会开 EA**：初始化中途可能进中断；怕打断就把 `EA=1` 删掉、由 main 最后统一开。

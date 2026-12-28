@@ -3,20 +3,22 @@
 四键定时消抖事件模块（中厚 · 事件型）：K1~K4 接 **P3.2~P3.5**，每轮主循环调一次 `Key_Scan(elapsed_ms)`，每个键独立完成**消抖 + 按下/长按/释放三种事件**。消抖时间由传入的 `elapsed_ms` 累积，**不依赖固定调用周期**；长按 1000ms 只报一次；事件用位图暂存，读取即清除。**模块自身不调用任何定时器函数** —— 时间由调用者传入，`KEY.c` 是纯状态机。
 
 > 配套文章：[51单片机四键定时消抖事件_P3.2~P3.5扫描模块的设计与实现（CSDN）](https://blog.csdn.net/2503_93333717/article/details/172126551)
+>
+> **与计数模块 Counter 共用 P3.2/P3.3**：[计数模块_INT0INT1_下降沿计数_999饱和](../计数模块_INT0INT1_下降沿计数_999饱和/README.md) 直接 `#include "KEY.h"`，复用本模块的 `KEY1`/`KEY2`/`KEY_DEBOUNCE_MS`，把 K1/K2 同时作为 **INT0/INT1 下降沿计数输入**。两模块共用同一个 `elapsed_ms`（`Key_Scan(elapsed)` 与 `Counter_Scan(elapsed)` 只取一次 `Timer0_TakeTick()` 存变量再分别传）；K3/K4 的"新按下"由应用层映射到 `Counter_Clear()`。所以本模块的 `KEY.h` 的 `KEY1/KEY2/KEY_DEBOUNCE_MS` 是 Counter 的编译前置条件，改这三项会同时影响 Counter。
 
 ## 模块信息
 
 | 项目 | 说明 |
 |------|------|
 | 对外接口 | `void Key_Scan(unsigned int elapsed_ms)` —— 每轮主循环调一次，传入距上次调用的毫秒数；`unsigned char Key_GetDown(void)` / `Key_GetLong(void)` / `Key_GetUp(void)` —— 取走一个事件，返回键号 1~4，无事件返回 0 |
-| 占用引脚 | **P3.2~P3.5**（DIP40 第 12~15 脚），K1~K4 另一端接 GND，**低电平 = 按下**；P3 有内部上拉，无需外接电阻 |
+| 占用引脚 | **P3.2~P3.5**（DIP40 第 12~15 脚），K1~K4 另一端接 GND，**低电平 = 按下**；P3 有内部上拉，无需外接电阻；其中 **K1(P3.2)/K2(P3.3) 与计数模块 Counter 的 INT0/INT1 计数输入共用**（Counter 依赖本模块 `KEY.h`，见下文） |
 | 占用片上资源 | 无定时器 / 无中断；**约 27B RAM**（4 键 × 4 组状态 + 3 个事件位图）+ 约 1KB ROM |
 | 依赖 | **无代码依赖**（`KEY.c` 不调用任何外部函数）；调用者需提供 `elapsed_ms`（12MHz 1ms 版：`Timer0_TakeTick()` 直接是毫秒；12MHz 2ms 版：`Timer0_TakeTick() × 2`，同名不同单位且先补 `TMOD \|= 0x01`；11.0592MHz 10ms 版：`Timer0_TakeTicks() × 10`；Timer1·1ms 版：`Timer1_GetTick()` 是累计毫秒，须取差值 `(unsigned int)(now - last)` 且 main 要 `EA = 1`） |
 | 前置条件 | ① 每轮主循环调一次 `Key_Scan()`；② `elapsed_ms` = **距上次调用经过的毫秒数**（差值法，回绕正确），不是绝对时间；③ 建议调用周期 1~5ms，10ms 为上限（精度受周期限制）；④ 上电默认全部释放，无需 Init |
 | 事件语义 | **短按** = `GetDown` + `GetUp` 各一次；**长按** = `GetDown` + `GetLong` + `GetUp` 各一次（按住满 1000ms 只报一次长按） |
 | 互斥提醒 | 与 4 键电平版、单键事件版共用 `KEY.c/.h` 与 `__KEY_H__`，**三个版本只能选一个**（见步骤 5） |
 
-配套模块：[KEY模块_P1.4~P1.7_按下为低](../KEY模块_P1.4~P1.7_按下为低/README.md)（电平扫描版，无消抖/无长按）；[KEY模块_P1.0_单键定时消抖事件](../KEY模块_P1.0_单键定时消抖事件/README.md)（单键事件版，固定 10ms 调用）；[Delay模块_Timer1节拍驱动_差值毫秒延时](../Delay模块_Timer1节拍驱动_差值毫秒延时/README.md)（本模块不需要它，但可共用毫秒时基）；[LED模块_P0P2_低电平点亮](../LED模块_P0P2_低电平点亮/README.md)、[Music模块_P3.7扬声器_12MHz方波发声](../Music模块_P3.7扬声器_12MHz方波发声/README.md)（事件消费者）；[Timer1模块_12MHz_1ms节拍](../Timer1模块_12MHz_1ms节拍/README.md)（Timer1 空闲时的累计毫秒时基，方案 D：取差值喂 `Key_Scan`，不占 Timer0）。
+配套模块：[KEY模块_P1.4~P1.7_按下为低](../KEY模块_P1.4~P1.7_按下为低/README.md)（电平扫描版，无消抖/无长按）；[KEY模块_P1.0_单键定时消抖事件](../KEY模块_P1.0_单键定时消抖事件/README.md)（单键事件版，固定 10ms 调用）；[Delay模块_Timer1节拍驱动_差值毫秒延时](../Delay模块_Timer1节拍驱动_差值毫秒延时/README.md)（本模块不需要它，但可共用毫秒时基）；[LED模块_P0P2_低电平点亮](../LED模块_P0P2_低电平点亮/README.md)、[Music模块_P3.7扬声器_12MHz方波发声](../Music模块_P3.7扬声器_12MHz方波发声/README.md)（事件消费者）；[Timer1模块_12MHz_1ms节拍](../Timer1模块_12MHz_1ms节拍/README.md)（Timer1 空闲时的累计毫秒时基，方案 D：取差值喂 `Key_Scan`，不占 Timer0）；[计数模块_INT0INT1_下降沿计数_999饱和](../计数模块_INT0INT1_下降沿计数_999饱和/README.md)（直接复用本模块 `KEY.h` 的 `KEY1/KEY2/KEY_DEBOUNCE_MS`，K1/K2 兼作 INT0/INT1 下降沿计数输入，共用同一 `elapsed_ms`）。
 
 ---
 
@@ -42,8 +44,8 @@ GND ─────────────────────────�
 
 | 引脚 | DIP40 | 复用 | 注意 |
 |------|-------|------|------|
-| P3.2 | 第 12 脚 | **INT0** | 开外部中断 0 时不能同时当普通按键 |
-| P3.3 | 第 13 脚 | **INT1** | 同上 |
+| P3.2 | 第 12 脚 | **INT0** | 可同时作外部中断 0 计数输入（Counter 模块的 K1，与 `Key_Scan()` 共用本键；`EA = 1` 后按下沿进 INT0 ISR） |
+| P3.3 | 第 13 脚 | **INT1** | 同上（Counter 模块的 K2） |
 | P3.4 | 第 14 脚 | **T0** | Timer0 用外部计数时冲突（内部定时不冲突） |
 | P3.5 | 第 15 脚 | **T1** | 同上 |
 
@@ -332,6 +334,8 @@ void main(void)
 }
 ```
 
+若同时使用 [计数模块 Counter](../计数模块_INT0INT1_下降沿计数_999饱和/README.md)：**每轮只调一次 `Timer0_TakeTick()` 存到变量**，再把同一个毫秒增量分别传给 `Key_Scan(elapsed)` 与 `Counter_Scan(elapsed)`（`Timer0_TakeTick()` 取走即清零，调两次第二次就是 0）；`Counter_Init()` 本身不开 EA，但本方案的 `Timer0_Init()` 已开 EA。
+
 **方案 B（11.0592MHz）：Timer0·10ms 版**
 
 ```c
@@ -420,7 +424,7 @@ while (1)
 选脚提示：
 
 - 避开 **P3.0/P3.1**（串口下载）；
-- **P3.2/P3.3 是 INT0/INT1**、**P3.4/P3.5 是 T0/T1**：当 GPIO 用没问题，但别同时开对应外部中断/外部计数；
+- **P3.2/P3.3 是 INT0/INT1**、**P3.4/P3.5 是 T0/T1**：当 GPIO 用没问题；与 Counter 同用时 K1/K2 **必须留在 P3.2/P3.3**（INT0/INT1 固定脚，`Counter.c` 的 `Released()` 用 `KEY1`/`KEY2` 读电平，且 `KEY_DEBOUNCE_MS` 必须保留），K3/K4 可任意换脚；纯本模块使用时别同时开对应外部中断/外部计数；
 - 换到 **P0** 时必须外接 4.7k~10k 上拉（开漏无内部上拉）；
 - 换到 P1 时注意 ADC0808 整口占用（见根 README 冲突表）。
 
@@ -556,7 +560,7 @@ while ((k = Key_GetLong()) != 0) {
 | ROM | 约 1KB（4 键扫描 + 事件读取，视编译器优化） |
 | CPU | 每次 `Key_Scan()` 对 4 个键各做一次判断，几十条指令；**永不阻塞** |
 
-与仓库其他模块同时使用：本模块占 P3.2~P3.5，**不与 ADC0808 的 P1 数据总线、LED 的 P0/P2、Music 的 P3.7 冲突**——它是三个 KEY 变体里最适合当前仓库全模块组合的一个。真正的冲突只有两处：**与另外两个 KEY 版本的文件名互斥**，以及**毫秒时基与 Music/PWM 抢 Timer0**（可让位，或改用 Timer1 的累计毫秒取差值——Timer1 空闲用 Timer1·1ms 模块，Timer1 归 ADC 时在 Timer1·50µs 模块的 50µs ISR 里 ÷20 分频）。完整冲突表见仓库根 README「硬件资源速记」。
+与仓库其他模块同时使用：本模块占 P3.2~P3.5，**不与 ADC0808 的 P1 数据总线、LED 的 P0/P2、Music 的 P3.7 冲突**——它是三个 KEY 变体里最适合当前仓库全模块组合的一个。真正的冲突只有两处：**与另外两个 KEY 版本的文件名互斥**，以及**毫秒时基与 Music/PWM 抢 Timer0**（可让位，或改用 Timer1 的累计毫秒取差值——Timer1 空闲用 Timer1·1ms 模块，Timer1 归 ADC 时在 Timer1·50µs 模块的 50µs ISR 里 ÷20 分频）。**与 [Counter](../计数模块_INT0INT1_下降沿计数_999饱和/README.md) 同时使用**：Counter 直接包含本模块 `KEY.h`（`KEY1/KEY2/KEY_DEBOUNCE_MS`），K1/K2 同时接 INT0/INT1 作下降沿计数输入——不额外占脚、不占定时器；K3/K4 按下事件可由应用层映射到 `Counter_Clear()`，两模块共用同一 `elapsed_ms`。完整冲突表见仓库根 README「硬件资源速记」。
 
 ---
 
@@ -568,9 +572,9 @@ while ((k = Key_GetLong()) != 0) {
 4. **未读事件会合并**：位图每键每类只有一位，未读时同类事件再次发生仍是 1（不计数、不溢出）；要精确次数走 4.4 的队列。
 5. **多键同时事件按低位优先**：`Key_GetDown()` 每次取一个，必须循环取到返回 0。
 6. **三个 KEY 版本互斥**：同名 `KEY.c/.h` + 同一个 `__KEY_H__`，同一工程只能选一个。
-7. **P3.2/P3.3/P3.4/P3.5 有复用**：INT0/INT1/T0/T1；当 GPIO 用没问题，别同时开对应中断/外部计数。
+7. **P3.2/P3.3/P3.4/P3.5 有复用**：INT0/INT1/T0/T1；当 GPIO 用没问题，别同时开对应中断/外部计数。**与 Counter 同用时** K1/K2 就是计数输入（`Counter_Init()` 会置 `IT0/IT1/EX0/EX1`，`EA = 1` 后每次按下沿计一次并锁定，同时本模块照常产生 K1/K2 的 Down/Long/Up 事件——应用只取 K3/K4 的 Down 事件清零即可）；此时 `KEY1/KEY2` 必须保持 P3.2/P3.3、`KEY_DEBOUNCE_MS` 不可删（Counter 依赖）。
 8. **上电时按住会被当成一次按下**：没有 Init；要忽略见 4.6。
 9. **长按只报一次**：`long_fired` 锁存，松开后重新武装；不要指望按住每 100ms 报一次（那是连发，走 4.3）。
 10. **Timer0 与 Music 冲突**：Music 静音时 `TR0=0` 停表，不能既放歌又当毫秒时基；同场时让 Music 迁 Timer2，或 1ms 从 Timer1 的 50µs tick ÷20。
 
-> **模块定位**：仓库里第三个 KEY 变体，也是第一个**时间参数化**的模块——不规定调用周期，只要求传入经过的毫秒数；第一个把"按下/长按/释放"三种事件做成位图队列的模块。它用约 27B RAM 换来了完整的事件语义，也第一次让 KEY 变体避开了 ADC 的 P1 总线。三个 KEY 版本没有"谁更好"，只有"谁更适合当前的业务语义"。
+> **模块定位**：仓库里第三个 KEY 变体，也是第一个**时间参数化**的模块——不规定调用周期，只要求传入经过的毫秒数；第一个把"按下/长按/释放"三种事件做成位图队列的模块。它用约 27B RAM 换来了完整的事件语义，也第一次让 KEY 变体避开了 ADC 的 P1 总线。三个 KEY 版本没有"谁更好"，只有"谁更适合当前的业务语义"。它的 `KEY.h` 也被计数模块 Counter 直接复用（`KEY1/KEY2/KEY_DEBOUNCE_MS`；K1/K2 兼作 INT0/INT1 下降沿计数输入，共用同一个 `elapsed_ms`）——改这三项宏会同时影响 Counter。

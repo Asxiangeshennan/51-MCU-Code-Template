@@ -16,7 +16,7 @@
 | 时间基准 | **12MHz / 12T**：1ms = 1000 个机器周期，重装值 `65536 − 1000 = 64536 = 0xFC18`；11.0592MHz 时重装值 `65536 − 921 = 64615 = 0xFC67`（改 `FOSC` 自动算） |
 | 节拍范围 | 16 位计数，0~65535，未取走时最长 **65.5s** 回绕；取走即清零 |
 
-配套模块：[Timer0模块_11.0592MHz_10ms节拍](../Timer0模块_11.0592MHz_10ms节拍/README.md)（10ms 节拍版，**互斥**）；[Timer0模块_12MHz_2ms节拍](../Timer0模块_12MHz_2ms节拍/README.md)（2ms 节拍版，**同名 `Timer0_TakeTick()` 但返回 2ms 节拍数**，**互斥**）；[KEY模块_P3.2~P3.5_4键定时消抖事件](../KEY模块_P3.2~P3.5_4键定时消抖事件/README.md)（`Key_Scan(elapsed_ms)` 直接吃本模块的返回值）；[KEY模块_P1.0_单键定时消抖事件](../KEY模块_P1.0_单键定时消抖事件/README.md)（要 10ms 调用，用本模块需 ÷10）；[Delay模块_Timer1节拍驱动_差值毫秒延时](../Delay模块_Timer1节拍驱动_差值毫秒延时/README.md)（Delay 要的是**绝对**毫秒计数，本模块是"取走清零"，不能直接替换）。
+配套模块：[Timer0模块_11.0592MHz_10ms节拍](../Timer0模块_11.0592MHz_10ms节拍/README.md)（10ms 节拍版，**互斥**）；[Timer0模块_12MHz_2ms节拍](../Timer0模块_12MHz_2ms节拍/README.md)（2ms 节拍版，**同名 `Timer0_TakeTick()` 但返回 2ms 节拍数**，**互斥**）；[KEY模块_P3.2~P3.5_4键定时消抖事件](../KEY模块_P3.2~P3.5_4键定时消抖事件/README.md)（`Key_Scan(elapsed_ms)` 直接吃本模块的返回值）；[KEY模块_P1.0_单键定时消抖事件](../KEY模块_P1.0_单键定时消抖事件/README.md)（要 10ms 调用，用本模块需 ÷10）；[Delay模块_Timer1节拍驱动_差值毫秒延时](../Delay模块_Timer1节拍驱动_差值毫秒延时/README.md)（Delay 要的是**绝对**毫秒计数，本模块是"取走清零"，不能直接替换）；[计数模块_INT0INT1_下降沿计数_999饱和](../计数模块_INT0INT1_下降沿计数_999饱和/README.md)（`Counter_Scan(elapsed_ms)` 的原生毫秒时基；与 4 键事件 KEY 同用时只取一次 `Timer0_TakeTick()` 存变量，再分别传 `Key_Scan` 与 `Counter_Scan`）。
 
 ---
 
@@ -219,6 +219,20 @@ while (1)
 
 这正是 4 键事件 KEY 源码注释里的 `Timer0_TakeTick()` 原生写法——**不用 ×10**。
 
+若同时使用计数模块 [Counter](../计数模块_INT0INT1_下降沿计数_999饱和/README.md)（`Counter_Scan(elapsed_ms)` 也要毫秒增量）：**只调一次 `Timer0_TakeTick()` 存到变量**（取走即清零，调两次第二次是 0），同一个 `elapsed` 分别传：
+
+```c
+Timer0_Init();
+Counter_Init();                 /* 不开 EA；Timer0_Init 已开 */
+while (1)
+{
+    unsigned int elapsed = Timer0_TakeTick();  /* 取一次，两处共用 */
+    Key_Scan(elapsed);                          /* 4 键事件 KEY（可选） */
+    Counter_Scan(elapsed);                      /* 计数复臂：释放稳定 10ms 后才允许下一次 */
+    /* Counter_Get(...) 取两组 BCD 快照 */
+}
+```
+
 ### 4.3 喂单键 KEY（10ms 调用 ÷10）
 
 单键版要求每 10ms 调一次 `KEY_Scan()`；1ms 节拍要自己分频：
@@ -350,7 +364,7 @@ ISR 只 `tick_1ms++`，主循环取走后置标志；不要在 ISR 里做业务�
 
 ## 八、使用边界（防坑清单）
 
-1. **返回单位是毫秒**：`Timer0_TakeTick()` 返回 1 就是 1ms；4 键事件 KEY 可直接传，单键 KEY 要 ÷10 调一次。
+1. **返回单位是毫秒**：`Timer0_TakeTick()` 返回 1 就是 1ms；4 键事件 KEY 与 Counter 的 `Counter_Scan(elapsed_ms)` 都可直接传（同用时只取一次存变量再分别传），单键 KEY 要 ÷10 调一次。
 2. **取走即清零**：不要连续调两次取"累计值"——第二次拿到的是两次调用之间的新增毫秒。要累计就在应用层加。
 3. **至少每 65.5s 取一次**：16 位计数回绕；超过 65.5s 会丢计数。
 4. **清零过程关 EA**：`Timer0_TakeTick()` 内部 `EA=0` 再恢复；不要在 ISR 里调用它（会打乱嵌套/时序），也不要在它前后依赖"EA 一定为 1"。
