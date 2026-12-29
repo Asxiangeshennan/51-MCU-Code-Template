@@ -11,11 +11,11 @@ ADC0808 并口采样模块（时序型中厚模块）：**P1 整口当 8 位数�
 | 对外接口 | `void ADC0808_Init(void)` —— 控制脚归零、P1 置输入态；`unsigned int ADC0808_Read(void)` —— 启动一次转换并等待完成，返回 0~255，超时返回 `0xFFFF` |
 | 占用引脚 | **P1.0~P1.7**（DIP40 第 1~8 脚，8 位数据总线，OUT8~OUT1 → P1.0~P1.7）+ **P2.4**（CLK）、**P2.5**（START+ALE）、**P2.6**（EOC）、**P2.7**（OE），共 12 个 I/O |
 | 占用片上资源 | **Timer1**（50µs 节拍，ISR 兼做 10kHz ADC 时钟）+ 约 2B RAM + 约 0.3KB ROM；**无自有中断向量**（借用 Timer1 的 ET1/EA） |
-| 依赖 | `Timer1.h` —— 需要 `Timer1_GetTicks()`（50µs 计数）与 `Timer1_DelayTicks()`，且 **ISR 必须翻转 `ADC_CLK`**；**原生配套 `Timer1模块_12MHz_50us节拍_10kHzADC时钟`**（方式 2、`Timer1_GetTicks()` / `Timer1_DelayTicks()` + ISR 翻转 `ADC_CLK`，另送 50ms 事件 `Timer1_Take50ms()`）；`Board.h`（自带，两模块共用）；其它 Timer1 模块（1ms / 50ms）不满足 50µs 契约，不能替代；**UART 模块用 Timer1 做波特率，与 ADC 同样互斥**；**P1 整口与 KEY·4键电平 / KEY·单键 / 矩阵键盘 MatrixKey 硬冲突**（MatrixKey 占 P1 整口，且要求 Timer1·1ms，与 ADC 的 Timer1·50µs 也互斥） |
+| 依赖 | `Timer1.h` —— 需要 `Timer1_GetTicks()`（50µs 计数）与 `Timer1_DelayTicks()`，且 **ISR 必须翻转 `ADC_CLK`**；**原生配套 `Timer1模块_12MHz_50us节拍_10kHzADC时钟`**（方式 2、`Timer1_GetTicks()` / `Timer1_DelayTicks()` + ISR 翻转 `ADC_CLK`，另送 50ms 事件 `Timer1_Take50ms()`）；`Board.h`（自带，两模块共用）；其它 Timer1 模块（1ms / 50ms）不满足 50µs 契约，不能替代；**UART 模块用 Timer1 做波特率，与 ADC 同样互斥**；**P1 整口与 KEY·4键电平 / KEY·单键 / 矩阵键盘 MatrixKey 硬冲突**（MatrixKey 占 P1 整口，且要求 Timer1·1ms，与 ADC 的 Timer1·50µs 也互斥）；另有 I²C 接口的 8 位 ADC **PCF8591**（`ADC模块_PCF8591_P2.0SCL_P2.1SDA_I2C_8位采样`，P2.0/P2.1，**不占定时器**，STC15F2K60S2 专用头文件），与 ADC0808 **引脚 / 定时器不冲突、可同场**，但两者都是 ADC、功能重叠，按需选一个 |
 | 前置条件 | ① **先 `Timer1_Init()` 再读**（时钟与超时都靠它）；② `ADC0808_Init()` 调用一次；③ 模拟输入 0~VREF，`VREF+` 接 +5V；④ ADD A/B/C 接地 → 只采 IN0 |
 | 性能 | 10kHz 时钟下单次转换约 6.4ms，整次读取约 6.5~6.7ms，**约 150 次/秒**；8 位分辨率，1 LSB ≈ 19.5mV（VREF=5V） |
 
-配套模块：[Timer1模块_12MHz_50us节拍_10kHzADC时钟](../Timer1模块_12MHz_50us节拍_10kHzADC时钟/README.md)（**原生 Timer1 硬件层**：方式 2 50µs ISR 翻转 `ADC_CLK` + `Timer1_GetTicks()` / `Timer1_DelayTicks()` + 50ms 事件 `Timer1_Take50ms()`；`Timer1_Init()` 只开 ET1，main 仍要 `EA = 1`；与 ADC 共用 `Board.h`）；[Timer1模块_12MHz_1ms节拍](../Timer1模块_12MHz_1ms节拍/README.md)（**同为 Timer1，但它是 1ms 累计版、只配 Delay**：没有 `Timer1_GetTicks()` / `Timer1_DelayTicks()`、ISR 也不翻转 `ADC_CLK`，与本节拍的 50µs 契约互斥，不能直接同时编译 —— 合并方案见移植指南步骤 1）；[Timer1模块_12MHz_50ms节拍](../Timer1模块_12MHz_50ms节拍/README.md)（50ms 取走式秒表时基，同样与本节拍 50µs 契约互斥、不能直接用）；[Delay模块_Timer1节拍驱动_差值毫秒延时](../Delay模块_Timer1节拍驱动_差值毫秒延时/README.md)（**共用 Timer1，但要求 1ms 节拍，与本节拍的 50µs 基准不同** —— 共存方案见移植指南步骤 1）；[Music模块_P3.7扬声器_12MHz方波发声](../Music模块_P3.7扬声器_12MHz方波发声/README.md)（与 ADC **零引脚 / 零定时器冲突**，可同场工作）。
+配套模块：[Timer1模块_12MHz_50us节拍_10kHzADC时钟](../Timer1模块_12MHz_50us节拍_10kHzADC时钟/README.md)（**原生 Timer1 硬件层**：方式 2 50µs ISR 翻转 `ADC_CLK` + `Timer1_GetTicks()` / `Timer1_DelayTicks()` + 50ms 事件 `Timer1_Take50ms()`；`Timer1_Init()` 只开 ET1，main 仍要 `EA = 1`；与 ADC 共用 `Board.h`）；[Timer1模块_12MHz_1ms节拍](../Timer1模块_12MHz_1ms节拍/README.md)（**同为 Timer1，但它是 1ms 累计版、只配 Delay**：没有 `Timer1_GetTicks()` / `Timer1_DelayTicks()`、ISR 也不翻转 `ADC_CLK`，与本节拍的 50µs 契约互斥，不能直接同时编译 —— 合并方案见移植指南步骤 1）；[Timer1模块_12MHz_50ms节拍](../Timer1模块_12MHz_50ms节拍/README.md)（50ms 取走式秒表时基，同样与本节拍 50µs 契约互斥、不能直接用）；[Delay模块_Timer1节拍驱动_差值毫秒延时](../Delay模块_Timer1节拍驱动_差值毫秒延时/README.md)（**共用 Timer1，但要求 1ms 节拍，与本节拍的 50µs 基准不同** —— 共存方案见移植指南步骤 1）；[Music模块_P3.7扬声器_12MHz方波发声](../Music模块_P3.7扬声器_12MHz方波发声/README.md)（与 ADC **零引脚 / 零定时器冲突**，可同场工作）；[ADC模块_PCF8591_P2.0SCL_P2.1SDA_I2C_8位采样](../ADC模块_PCF8591_P2.0SCL_P2.1SDA_I2C_8位采样/README.md)（另一个 8 位 ADC：软件 I²C 占 P2.0/P2.1、**不占定时器**、依赖 `<STC15F2K60S2.H>` 与 NACK 错误标志；与 ADC0808 引脚 P1/P2.4~P2.7 和 Timer1·50µs 都不冲突，可同场，但两者都是 ADC，按需二选一）。
 
 ---
 
@@ -610,7 +610,7 @@ unsigned int mv = (unsigned int)((unsigned long)v * 5000UL / 256UL);   /* 0~4990
 
 1. **Timer1 必须真的在跑**：超时靠 tick 推进，Timer1 没 Init、`TR1=0` 或 `EA=0` 时 `Timer1_GetTicks()` 永远不变 —— 两次 EOC 等待会变成**死循环**，而不是返回 `0xFFFF`。这是本模块最危险的坑（用 Timer1·50µs 模块时它的 `Timer1_Init()` 只开 ET1，main 里的 `EA = 1` 仍不能忘）。
 2. **`0xFFFF` 必须检查**：`ADC0808_Read()` 返回值先判 `<= 0xFF` 再用；直接当 8 位数据算电压会得到荒唐结果，且没有任何报错。
-3. **P1 整口独占**：与 KEY 的 P1.4~P1.7（4 键电平版）、P1.0（单键版）以及矩阵键盘 MatrixKey（P1 整口）正面冲突；同场前让位（KEY 改 4 行 `#define` / 1 行 `sbit`，MatrixKey 换口或二选一）。
+3. **P1 整口独占**：与 KEY 的 P1.4~P1.7（4 键电平版）、P1.0（单键版）以及矩阵键盘 MatrixKey（P1 整口）正面冲突；同场前让位（KEY 改 4 行 `#define` / 1 行 `sbit`，MatrixKey 换口或二选一）。PCF8591 走 P2.0/P2.1、不占 P1，与 ADC0808 不冲突（但两者都是 ADC，功能重叠）。
 4. **P2.4~P2.7 与 LED 冲突**：LED 整口占 P2.0~P2.7；同场前缩口或换脚。
 5. **10kHz 时钟是硬约束**：改 Timer1 tick 就会同时改时钟、转换时间和所有超时预算，三处必须一起重算（步骤 3）；超时值还要 < 256（8 位 tick 回绕）。
 6. **模拟输入不得超出 0~VREF**：超压可能损坏芯片；不确定的场合按 4.7 加分压与钳位。输入与 MCU 必须共地。
