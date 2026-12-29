@@ -392,6 +392,6 @@ unsigned char KeyBits(void)
 2. **当前版本不含松手检测**：按住不放时，每调用一次 `Key()` 都会返回同一个键号，业务会被重复触发。需要"一次按下只响应一次"时，加边沿检测（4.2）或在应用层 `while (Key() != 0);` 等松手。
 3. **多键同按只报告一个**：优先级固定为 KEY4 > KEY3 > KEY2 > KEY1。需要真正识别组合键请改用位掩码（4.6）。
 4. **依赖寄存器头文件中的 sbit 别名**：`P1_4` 等符号由 `<REGX51.H>` 提供。换用没有该别名的头文件（如某些 STC 官方头文件）时，需自行 `sbit KEY1 = P1^4;` 补定义。
-5. **与矩阵键盘 MatrixKey 硬冲突**：MatrixKey 占 P1 整口（P1.0~P1.3 列线 + P1.4~P1.7 行线 ROW1~ROW4），正好覆盖本模块的 4 个脚；`KEY.c/.h` 与 `MatrixKey.c/.h` 不同名、保护宏不同（`__KEY_H__` vs `__MATRIXKEY_H__`），编译不报错但引脚打架。二选一；或本模块换到 P3.x（README 步骤 2 改 4 行 `#define`），或改用 P3.2~P3.5 的 [KEY·4键事件版](../KEY模块_P3.2~P3.5_4键定时消抖事件/README.md)（与 MatrixKey 不冲突）。
+5. **与矩阵键盘 MatrixKey 硬冲突**：MatrixKey 占 P1 整口（P1.0~P1.3 列线 + P1.4~P1.7 行线 ROW1~ROW4），正好覆盖本模块的 4 个脚。`KEY.c/.h` 与 `MatrixKey.c/.h` 不同名、保护宏不同，编译不报错但引脚打架。二选一；或本模块换到 P3.x（README 步骤 2 改 4 行 `#define`），或改用 P3.2~P3.5 的 [KEY·4键事件版](../KEY模块_P3.2~P3.5_4键定时消抖事件/README.md)（与 MatrixKey 不冲突）。
 
 > **关于消抖引入的模块依赖**：一旦把 `DelayMs()` 写进 `KEY.c`，KEY 模块就依赖 Delay → 依赖 Timer1，且 `Key()` 变为阻塞 20ms。想保持 KEY 的零依赖特性，请用 4.3 的非阻塞扫描方案。
