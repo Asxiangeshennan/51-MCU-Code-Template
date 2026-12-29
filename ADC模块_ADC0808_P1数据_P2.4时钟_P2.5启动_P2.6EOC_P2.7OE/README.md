@@ -11,7 +11,7 @@ ADC0808 并口采样模块（时序型中厚模块）：**P1 整口当 8 位数�
 | 对外接口 | `void ADC0808_Init(void)` —— 控制脚归零、P1 置输入态；`unsigned int ADC0808_Read(void)` —— 启动一次转换并等待完成，返回 0~255，超时返回 `0xFFFF` |
 | 占用引脚 | **P1.0~P1.7**（DIP40 第 1~8 脚，8 位数据总线，OUT8~OUT1 → P1.0~P1.7）+ **P2.4**（CLK）、**P2.5**（START+ALE）、**P2.6**（EOC）、**P2.7**（OE），共 12 个 I/O |
 | 占用片上资源 | **Timer1**（50µs 节拍，ISR 兼做 10kHz ADC 时钟）+ 约 2B RAM + 约 0.3KB ROM；**无自有中断向量**（借用 Timer1 的 ET1/EA） |
-| 依赖 | `Timer1.h` —— 需要 `Timer1_GetTicks()`（50µs 计数）与 `Timer1_DelayTicks()`，且 **ISR 必须翻转 `ADC_CLK`**；**原生配套 `Timer1模块_12MHz_50us节拍_10kHzADC时钟`**（方式 2、`Timer1_GetTicks()` / `Timer1_DelayTicks()` + ISR 翻转 `ADC_CLK`，另送 50ms 事件 `Timer1_Take50ms()`）；`Board.h`（自带，两模块共用）；其它 Timer1 模块（1ms / 50ms）不满足 50µs 契约，不能替代；**UART 模块用 Timer1 做波特率，与 ADC 同样互斥** |
+| 依赖 | `Timer1.h` —— 需要 `Timer1_GetTicks()`（50µs 计数）与 `Timer1_DelayTicks()`，且 **ISR 必须翻转 `ADC_CLK`**；**原生配套 `Timer1模块_12MHz_50us节拍_10kHzADC时钟`**（方式 2、`Timer1_GetTicks()` / `Timer1_DelayTicks()` + ISR 翻转 `ADC_CLK`，另送 50ms 事件 `Timer1_Take50ms()`）；`Board.h`（自带，两模块共用）；其它 Timer1 模块（1ms / 50ms）不满足 50µs 契约，不能替代；**UART 模块用 Timer1 做波特率，与 ADC 同样互斥**；**P1 整口与 KEY·4键电平 / KEY·单键 / 矩阵键盘 MatrixKey 硬冲突**（MatrixKey 占 P1 整口，且要求 Timer1·1ms，与 ADC 的 Timer1·50µs 也互斥） |
 | 前置条件 | ① **先 `Timer1_Init()` 再读**（时钟与超时都靠它）；② `ADC0808_Init()` 调用一次；③ 模拟输入 0~VREF，`VREF+` 接 +5V；④ ADD A/B/C 接地 → 只采 IN0 |
 | 性能 | 10kHz 时钟下单次转换约 6.4ms，整次读取约 6.5~6.7ms，**约 150 次/秒**；8 位分辨率，1 LSB ≈ 19.5mV（VREF=5V） |
 
@@ -346,6 +346,7 @@ void Timer1_ISR(void) interrupt 3
 选口提示：
 
 - **数据口必须是整口**（8 位并行），P1/P2 最省事（内部上拉，直接当输入）；换 **P0 必须外接 4.7k~10k 上拉排阻**（开漏无内部上拉）；**P3 含 P3.0/P3.1 下载脚**，整口做数据总线会顺带占用下载口，不建议；
+- **数据口用 P1 时与矩阵键盘 MatrixKey 硬冲突**：MatrixKey 占 P1 整口（P1.0~P1.3 列线 + P1.4~P1.7 行线），不能与 ADC 的 P1 数据总线同场；要共存只能把 ADC 数据口改 P0 + 上拉排阻，或矩阵键盘改口（[MatrixKey README](../矩阵键盘模块_P1.0~P1.3列_P1.4~P1.7行_10ms定时消抖/README.md) 步骤 2），且 Timer1 上 ADC 的 50µs 层与 MatrixKey 要的 Timer1·1ms 也要合并/让位；
 - 控制脚选 4 个空闲脚即可，避开 P3.0/P3.1；用 P3.2/P3.3（INT0/INT1）或 P3.4/P3.5（T0/T1 引脚）时确认没开对应复用功能；
 - **换 `ADC_CLK` 不用改 Timer1.c** —— 它引用的是同一个宏。这正是把引脚上收到 `Board.h` 的好处：改一处，两个文件同步生效；
 - 注意 P2.4~P2.7 在总线模式下是 A8~A15，工程用外部 RAM 时要避开。
@@ -601,7 +602,7 @@ unsigned int mv = (unsigned int)((unsigned long)v * 5000UL / 256UL);   /* 0~4990
 | 采样率 | 约 **150 次/秒**（10kHz 时钟） |
 | 模拟指标 | 8 位，0~VREF（默认 5V），1 LSB ≈ 19.5mV，精度约 ±1 LSB |
 
-与仓库其他模块同时使用：ADC 是第一个引入**硬冲突**的模块 —— P1 与 KEY、P2.4~P2.7 与 LED、Timer1 上它与 Delay（需合并 50µs ISR）以及另外两个 Timer1 模块（1ms / 50ms）和 UART 模块（Timer1 波特率）互斥；50µs 契约由 [Timer1·50µs 模块](../Timer1模块_12MHz_50us节拍_10kHzADC时钟/README.md) 原生提供。完整冲突表与一组可行的让位方案见仓库根 README「硬件资源速记」；ADC 与既有模块的配对中，**ADC + Music 是唯一零冲突组合**。
+与仓库其他模块同时使用：ADC 是第一个引入**硬冲突**的模块 —— P1 与 KEY（4 键电平版 / 单键版）以及矩阵键盘 MatrixKey、P2.4~P2.7 与 LED、Timer1 上它与 Delay（需合并 50µs ISR）以及另外两个 Timer1 模块（1ms / 50ms）和 UART 模块（Timer1 波特率）互斥；50µs 契约由 [Timer1·50µs 模块](../Timer1模块_12MHz_50us节拍_10kHzADC时钟/README.md) 原生提供。完整冲突表与一组可行的让位方案见仓库根 README「硬件资源速记」；ADC 与既有模块的配对中，**ADC + Music 是唯一零冲突组合**。
 
 ---
 
@@ -609,7 +610,7 @@ unsigned int mv = (unsigned int)((unsigned long)v * 5000UL / 256UL);   /* 0~4990
 
 1. **Timer1 必须真的在跑**：超时靠 tick 推进，Timer1 没 Init、`TR1=0` 或 `EA=0` 时 `Timer1_GetTicks()` 永远不变 —— 两次 EOC 等待会变成**死循环**，而不是返回 `0xFFFF`。这是本模块最危险的坑（用 Timer1·50µs 模块时它的 `Timer1_Init()` 只开 ET1，main 里的 `EA = 1` 仍不能忘）。
 2. **`0xFFFF` 必须检查**：`ADC0808_Read()` 返回值先判 `<= 0xFF` 再用；直接当 8 位数据算电压会得到荒唐结果，且没有任何报错。
-3. **P1 整口独占**：与 KEY 模块的 P1.4~P1.7 正面冲突；同场前让位（KEY 改 4 行 `#define`）。
+3. **P1 整口独占**：与 KEY 的 P1.4~P1.7（4 键电平版）、P1.0（单键版）以及矩阵键盘 MatrixKey（P1 整口）正面冲突；同场前让位（KEY 改 4 行 `#define` / 1 行 `sbit`，MatrixKey 换口或二选一）。
 4. **P2.4~P2.7 与 LED 冲突**：LED 整口占 P2.0~P2.7；同场前缩口或换脚。
 5. **10kHz 时钟是硬约束**：改 Timer1 tick 就会同时改时钟、转换时间和所有超时预算，三处必须一起重算（步骤 3）；超时值还要 < 256（8 位 tick 回绕）。
 6. **模拟输入不得超出 0~VREF**：超压可能损坏芯片；不确定的场合按 4.7 加分压与钳位。输入与 MCU 必须共地。

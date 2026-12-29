@@ -15,7 +15,7 @@
 | 前置条件 | **必须先 `Timer1_Init()` 再 `DelayMs()`**，否则节拍不推进、程序卡死（已写进 `Delay.h` 注释） |
 | 上限 | 参数为 `unsigned int`，单次延时 ≤ 65535 ms（≈65.5 s），更长请外层套循环 |
 
-配套模块：[Timer1模块_12MHz_1ms节拍](../Timer1模块_12MHz_1ms节拍/README.md) —— 本模块的原生节拍源（12MHz、1ms 累计 `Timer1_GetTick()`；**`Timer1_Init()` 只开 ET1，main 必须补 `EA = 1`**）；[KEY模块_P1.4~P1.7_按下为低](../KEY模块_P1.4~P1.7_按下为低/README.md) —— 按键消抖正是用本模块的 `DelayMs(20)` 实现。
+配套模块：[Timer1模块_12MHz_1ms节拍](../Timer1模块_12MHz_1ms节拍/README.md) —— 本模块的原生节拍源（12MHz、1ms 累计 `Timer1_GetTick()`；**`Timer1_Init()` 只开 ET1，main 必须补 `EA = 1`**）；[KEY模块_P1.4~P1.7_按下为低](../KEY模块_P1.4~P1.7_按下为低/README.md) —— 按键消抖正是用本模块的 `DelayMs(20)` 实现；[矩阵键盘模块_P1.0~P1.3列_P1.4~P1.7行_10ms定时消抖](../矩阵键盘模块_P1.0~P1.3列_P1.4~P1.7行_10ms定时消抖/README.md) —— 同样只消费 `Timer1_GetTick()`（用节拍戳差值做 10ms 非阻塞判稳），可与 Delay 共用同一份 Timer1·1ms，不额外占资源。
 
 ---
 

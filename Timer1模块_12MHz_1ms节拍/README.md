@@ -6,6 +6,8 @@
 >
 > ⚠ **最容易被绊倒的一点：`Timer1_Init()` 只开 ET1，不碰 `EA`**（头文件注释写明"EA 由 main 开"）。`main` 里必须自己补 `EA = 1;`——漏了这一行，`tick_1ms` 永远是 0，`DelayMs()` 会卡死。
 >
+> 矩阵键盘 [MatrixKey](../矩阵键盘模块_P1.0~P1.3列_P1.4~P1.7行_10ms定时消抖/README.md) 也硬依赖本模块：它用本模块的 `Timer1_GetTick()` + `TIMER_TICK_MS` 做 10ms 非阻塞判稳，与 Delay 共用同一份 Timer1·1ms（同样需要 main 里 `EA = 1`）。
+>
 > 配套文章：[51单片机Timer1 1ms节拍_12MHz系统时基模块的设计与实现（CSDN）](https://blog.csdn.net/2503_93333717/article/details/172846584)
 
 ## 模块信息
@@ -20,7 +22,7 @@
 | 时间基准 | **12MHz / 12T**：1ms = 1000 个机器周期，重装值 `65536 − 1000 = 64536 = 0xFC18`；改 `FOSC` 为 11059200 自动算得 `0xFC67`（921 计数 ≈ 999.4µs；手工取整 922 为 `0xFC66` ≈ 1000.6µs） |
 | 节拍范围 | 16 位累计，0~65535ms，**65.536s 回绕**；只读快照、不清零 |
 
-配套模块：[Delay模块_Timer1节拍驱动_差值毫秒延时](../Delay模块_Timer1节拍驱动_差值毫秒延时/README.md)（直接消费本模块的 `Timer1_GetTick()`，差值法延时）；[Timer1模块_12MHz_50ms节拍](../Timer1模块_12MHz_50ms节拍/README.md)（**同外设、同名 `Timer1.c/.h` / `Timer1_Init()` / 同 ISR 的 50ms 秒表变体**：`Timer1_TakeTick()` 取走清零 + `Timer1_Reload()` 对齐、Init 开 EA——**互斥，二选一**）；[Timer1模块_12MHz_50us节拍_10kHzADC时钟](../Timer1模块_12MHz_50us节拍_10kHzADC时钟/README.md)（**同外设、同名文件 / Init / ISR 的 50µs ADC 时钟 + 50µs/50ms 时基变体**：`Timer1_GetTicks()`（复数，8 位 50µs 自由计数）/ `Timer1_DelayTicks()` / `Timer1_Take50ms()`，方式 2、只开 ET1、依赖 `Board.h`——**互斥，三选一**）；[ADC模块_ADC0808_P1数据_P2.4时钟_P2.5启动_P2.6EOC_P2.7OE](../ADC模块_ADC0808_P1数据_P2.4时钟_P2.5启动_P2.6EOC_P2.7OE/README.md)（**同为 Timer1 但契约不同**：50µs 节拍 + ISR 翻转 `ADC_CLK`，由 Timer1·50µs 模块原生提供；与本模块互斥，共存要合并 ISR）；[Timer0模块_12MHz_1ms节拍](../Timer0模块_12MHz_1ms节拍/README.md)（Timer0 上的 1ms 取走式节拍，可同场）；[KEY模块_P3.2~P3.5_4键定时消抖事件](../KEY模块_P3.2~P3.5_4键定时消抖事件/README.md) / [KEY模块_P1.0_单键定时消抖事件](../KEY模块_P1.0_单键定时消抖事件/README.md)（Timer0 被 Music/PWM 占用时，可借本模块的毫秒差值当时基）。
+配套模块：[Delay模块_Timer1节拍驱动_差值毫秒延时](../Delay模块_Timer1节拍驱动_差值毫秒延时/README.md)（直接消费本模块的 `Timer1_GetTick()`，差值法延时）；[Timer1模块_12MHz_50ms节拍](../Timer1模块_12MHz_50ms节拍/README.md)（**同外设、同名 `Timer1.c/.h` / `Timer1_Init()` / 同 ISR 的 50ms 秒表变体**：`Timer1_TakeTick()` 取走清零 + `Timer1_Reload()` 对齐、Init 开 EA——**互斥，二选一**）；[Timer1模块_12MHz_50us节拍_10kHzADC时钟](../Timer1模块_12MHz_50us节拍_10kHzADC时钟/README.md)（**同外设、同名文件 / Init / ISR 的 50µs ADC 时钟 + 50µs/50ms 时基变体**：`Timer1_GetTicks()`（复数，8 位 50µs 自由计数）/ `Timer1_DelayTicks()` / `Timer1_Take50ms()`，方式 2、只开 ET1、依赖 `Board.h`——**互斥，三选一**）；[ADC模块_ADC0808_P1数据_P2.4时钟_P2.5启动_P2.6EOC_P2.7OE](../ADC模块_ADC0808_P1数据_P2.4时钟_P2.5启动_P2.6EOC_P2.7OE/README.md)（**同为 Timer1 但契约不同**：50µs 节拍 + ISR 翻转 `ADC_CLK`，由 Timer1·50µs 模块原生提供；与本模块互斥，共存要合并 ISR）；[Timer0模块_12MHz_1ms节拍](../Timer0模块_12MHz_1ms节拍/README.md)（Timer0 上的 1ms 取走式节拍，可同场）；[KEY模块_P3.2~P3.5_4键定时消抖事件](../KEY模块_P3.2~P3.5_4键定时消抖事件/README.md) / [KEY模块_P1.0_单键定时消抖事件](../KEY模块_P1.0_单键定时消抖事件/README.md)（Timer0 被 Music/PWM 占用时，可借本模块的毫秒差值当时基）；[矩阵键盘模块_P1.0~P1.3列_P1.4~P1.7行_10ms定时消抖](../矩阵键盘模块_P1.0~P1.3列_P1.4~P1.7行_10ms定时消抖/README.md)（硬依赖本模块的 `Timer1_GetTick()` + `TIMER_TICK_MS` 做 10ms 节拍戳判稳，与 Delay 共用同一份 Timer1·1ms）。
 
 ---
 
@@ -457,5 +459,6 @@ Timer0 上 Music、PWM 与节拍模块互斥（Music 与 PWM 本身不同时使�
 8. **`Timer1_GetTick()` 可在临界区 / 其它 ISR 里调用**：它先存后恢复 EA，不会误开中断；但如果你在 `EA = 0` 期间死等 tick 变化，tick 永远不会变。
 9. **`Timer1_Init()` 不清零 `tick_1ms`**：`tick_1ms` 只在启动时由 C 启动代码清一次；重复初始化只重装计数器、继续累加。要"从零开始计时"就在 main 里记下 `start = Timer1_GetTick()`。
 10. **文件名 / 函数名约定**：`Timer1.c/.h`、`Timer1_Init()`、`Timer1_Routine(void) interrupt 3`、`Timer1_GetTick()`；同一工程不要再放另一个 `Timer1_Init()` / 另一个 Timer1 ISR（包括 Timer1·50ms / Timer1·50µs 模块与 [UART 模块](../UART模块_P3.0P3.1_9600bps_11.0592MHz_中断收发/README.md) 的 Timer1 波特率配置）。
+11. **矩阵键盘 MatrixKey 也消费 `Timer1_GetTick()` + `TIMER_TICK_MS`**：它硬依赖本模块的 `Timer1.h`（Timer1·50ms / 50µs 版缺这两个符号）；`MatrixKey.c` 只包含 `Timer1.h` 没问题，但 `TIMER_TICK_MS` 与 Timer0 节拍模块的 `Timer0.h` 宏重名（1ms 版同为 1，Timer0·2ms 是 2、10ms 是 10）——同一 `.c` 同时包含 `Timer1.h` 与 Timer0·2ms/10ms 的 `Timer0.h` 会宏重定义；改 `TIMER_TICK_MS` 还会同步影响 MatrixKey 的 `DEBOUNCE_TICKS = DEBOUNCE_MS / TIMER_TICK_MS` 换算。
 
-> **模块定位**：仓库里第四个纯时基模块（Timer0 三个取走/差值式 + Timer1 这一个累计式；同外设另有 50ms 秒表、50µs ADC 时钟变体），补上了 Delay 一直要求"自备"的 Timer1 硬件层。它的三个取舍：**累计只读**（配差值法，不配"取走清零"的消费方式）、**只开 ET1 / EA 留给 main**（初始化顺序可控，但忘开 EA 会死等）、**保存/恢复 EA 读快照**（临界区、ISR 里调用都安全）。Timer1 这个硬件只有一个主人：纯 Delay / KEY 毫秒时基用它；秒表 / 粗节拍用 Timer1·50ms；ADC0808 的 50µs 时钟与 50ms 采样节拍用 Timer1·50µs（三者同名文件 / 同 `Timer1_Init()`，三选一）；要 ADC + Delay 共存就在 50µs ISR 里加 1ms 计数——**资源表就是用来做这种取舍的**。
+> **模块定位**：仓库里第四个纯时基模块（Timer0 三个取走/差值式 + Timer1 这一个累计式；同外设另有 50ms 秒表、50µs ADC 时钟变体），补上了 Delay 一直要求"自备"的 Timer1 硬件层。它的三个取舍：**累计只读**（配差值法，不配"取走清零"的消费方式）、**只开 ET1 / EA 留给 main**（初始化顺序可控，但忘开 EA 会死等）、**保存/恢复 EA 读快照**（临界区、ISR 里调用都安全）。Timer1 这个硬件只有一个主人：纯 Delay / KEY 毫秒时基 / 矩阵键盘 MatrixKey（节拍戳判稳）用它；秒表 / 粗节拍用 Timer1·50ms；ADC0808 的 50µs 时钟与 50ms 采样节拍用 Timer1·50µs（三者同名文件 / 同 `Timer1_Init()`，三选一）；要 ADC + Delay 共存就在 50µs ISR 里加 1ms 计数——**资源表就是用来做这种取舍的**。

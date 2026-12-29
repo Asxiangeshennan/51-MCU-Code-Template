@@ -4,7 +4,7 @@
 
 > ⚠ **四个必读注意点**：
 > 1. **晶振必须是 11.0592MHz**（9600bps 时 `TH1 = 0xFD` 才能整除；**12MHz 跑 9600 实际是 10417bps，偏 +8.5%**，宏的 `#error` 拦不住——除数是 3，落在 1~255 内）。见第二节。
-> 2. **占用 Timer1**：方式 2 自动重装做波特率发生器，`TR1 = 1` 常跑，**但没有开 ET1、也没有 Timer1 中断**。即便如此，它仍与 **Timer1·1ms / Timer1·50ms / Timer1·50µs 三个模块、Delay、ADC0808 互斥**（同一份 `TMOD` 高半字节 / `TH1` / `TL1` / `TR1` 会被互相覆盖；若 Timer1 节拍模块的 ET1 开着，还会以 307.2kHz 的波特率溢出率狂进中断）。见第四节步骤 4。
+> 2. **占用 Timer1**：方式 2 自动重装做波特率发生器，`TR1 = 1` 常跑，**但没有开 ET1、也没有 Timer1 中断**。即便如此，它仍与 **Timer1·1ms / Timer1·50ms / Timer1·50µs 三个模块、Delay、ADC0808、矩阵键盘 MatrixKey 互斥**（同一份 `TMOD` 高半字节 / `TH1` / `TL1` / `TR1` 会被互相覆盖；若 Timer1 节拍模块的 ET1 开着，还会以 307.2kHz 的波特率溢出率狂进中断）。见第四节步骤 4。
 > 3. **P3.0(RXD) / P3.1(TXD) 是硬件 UART 固定引脚**，不能像 GPIO 模块那样改 `#define` 换脚；它们同时就是 STC 下载脚——外接 USB-TTL 时 **TXD/RXD 交叉接、共地**；P3.0 还与 **PWM 默认输出脚**冲突（用 UART 时把 `Board.h` 的 `PWM_OUT` 改到空闲脚）。
 > 4. **接收只有 1 字节缓冲，发送是阻塞的**：9600bps 约 **1.04ms/字节**，新字节到达会**直接覆盖**未取走的旧字节（无溢出标志）；`UART_SendByte()` 阻塞等 TI（不要在中断里、也不要在 `EA=0/ES=0` 时调用）；`UART_GetByte()` 结尾**无条件 `ES = 1`**（不保存/恢复）。见第六、八节。
 >
@@ -17,12 +17,12 @@
 | 对外接口 | `void UART_Init(void)` —— 9600bps、方式 1、`REN=1`、启动 Timer1 波特率、开 ES + **EA**；`void UART_SendByte(unsigned char dat)` —— 发送 1 字节并**阻塞到发完**（约 1ms/字节 @9600bps，**不要在中断里调用**）；`unsigned char UART_RxReady(void)` —— 是否收到新字节（1/0）；`unsigned char UART_GetByte(void)` —— 取走收到的字节（调用前先判 `UART_RxReady()`；内部 `ES=0 → 读 → RxFlag=0 → ES=1`） |
 | 占用引脚 | **P3.0 = RXD（DIP40 第 10 脚）+ P3.1 = TXD（DIP40 第 11 脚）**，硬件 UART 固定引脚、**不可重映射**；与 STC 下载 / USB-TTL 共用同一对脚；**P3.0 与 PWM 默认输出脚冲突** |
 | 占用片上资源 | **UART**（方式 1，中断号 4 / 向量 0x23，ES 中断）+ **Timer1**（方式 2，8 位自动重装，波特率发生器，`TR1 = 1`，**不开 ET1、无 Timer1 中断**）+ SCON/PCON/SBUF + ES/EA + **3B RAM**（`RxData` + `RxFlag` + `TxBusy`）+ 约 0.15~0.2KB ROM |
-| 依赖 | 无（仅 `REGX51.H`）；**与 Timer1·1ms / Timer1·50ms / Timer1·50µs 模块、Delay、ADC0808 互斥**（Timer1 被波特率发生器占用）；**P3.0 与 PWM 冲突**；与 Timer0 节拍 / Music / KEY / LED 均可同场（PWM 需改 `PWM_OUT`） |
-| 前置条件 | ① 晶振 **11.0592MHz**（12MHz 不能跑 9600）；② `UART_Init()` 内部已开 ES + **EA**，初始化后串口中断即生效；③ 接收单字节缓冲——主循环须在约 **1.04ms** 内取走，否则被新字节覆盖；④ `UART_SendByte()` 阻塞且依赖 TI 中断清 `TxBusy`，**不能在中断里 / `EA=0` / `ES=0` 时调用**；⑤ `UART_GetByte()` 无条件 `ES=1`，不要在 `ES=0` 临界区里调用；⑥ 不要在工程里再放 Timer1 节拍模块 / ADC0808 |
+| 依赖 | 无（仅 `REGX51.H`）；**与 Timer1·1ms / Timer1·50ms / Timer1·50µs 模块、Delay、ADC0808、矩阵键盘 MatrixKey 互斥**（Timer1 被波特率发生器占用）；**P3.0 与 PWM 冲突**；与 Timer0 节拍 / Music / KEY / LED 均可同场（PWM 需改 `PWM_OUT`） |
+| 前置条件 | ① 晶振 **11.0592MHz**（12MHz 不能跑 9600）；② `UART_Init()` 内部已开 ES + **EA**，初始化后串口中断即生效；③ 接收单字节缓冲——主循环须在约 **1.04ms** 内取走，否则被新字节覆盖；④ `UART_SendByte()` 阻塞且依赖 TI 中断清 `TxBusy`，**不能在中断里 / `EA=0` / `ES=0` 时调用**；⑤ `UART_GetByte()` 无条件 `ES=1`，不要在 `ES=0` 临界区里调用；⑥ 不要在工程里再放 Timer1 节拍模块 / ADC0808 / 矩阵键盘 MatrixKey |
 | 时间基准 / 波特率 | **11.0592MHz / 12T，SMOD = 0**：`波特率 = FOSC / (12 × 32 × (256 − TH1))`；9600bps → `TH1 = 256 − 11059200/(12×32×9600) = 256 − 3 = 253 = 0xFD`（整除，误差 0） |
 | 收发能力 | 方式 1，10 位/字节（1 起始 + 8 数据 + 1 停止），9600bps 下约 **960 字节/秒**、**1.04ms/字节**；**接收缓冲 1 字节**（无溢出标志）；**发送阻塞 1 字节**（无发送队列） |
 
-配套模块：[Timer1模块_12MHz_1ms节拍](../Timer1模块_12MHz_1ms节拍/README.md)、[Timer1模块_12MHz_50ms节拍](../Timer1模块_12MHz_50ms节拍/README.md)、[Timer1模块_12MHz_50us节拍_10kHzADC时钟](../Timer1模块_12MHz_50us节拍_10kHzADC时钟/README.md)（**都占 Timer1，与本模块互斥**）；[ADC模块_ADC0808_P1数据_P2.4时钟_P2.5启动_P2.6EOC_P2.7OE](../ADC模块_ADC0808_P1数据_P2.4时钟_P2.5启动_P2.6EOC_P2.7OE/README.md)（Timer1 被 ADC 50µs ISR 占用，与本模块互斥）；[Delay模块_Timer1节拍驱动_差值毫秒延时](../Delay模块_Timer1节拍驱动_差值毫秒延时/README.md)（依赖 Timer1 1ms 节拍源，与本模块互斥）；[PWM模块_P3.0_500Hz_1us分辨率](../PWM模块_P3.0_500Hz_1us分辨率/README.md)（**P3.0 冲突**：PWM 默认输出正好是 UART 的 RXD 脚，同场需改 `Board.h` 的 `PWM_OUT`）。
+配套模块：[Timer1模块_12MHz_1ms节拍](../Timer1模块_12MHz_1ms节拍/README.md)、[Timer1模块_12MHz_50ms节拍](../Timer1模块_12MHz_50ms节拍/README.md)、[Timer1模块_12MHz_50us节拍_10kHzADC时钟](../Timer1模块_12MHz_50us节拍_10kHzADC时钟/README.md)（**都占 Timer1，与本模块互斥**）；[ADC模块_ADC0808_P1数据_P2.4时钟_P2.5启动_P2.6EOC_P2.7OE](../ADC模块_ADC0808_P1数据_P2.4时钟_P2.5启动_P2.6EOC_P2.7OE/README.md)（Timer1 被 ADC 50µs ISR 占用，与本模块互斥）；[Delay模块_Timer1节拍驱动_差值毫秒延时](../Delay模块_Timer1节拍驱动_差值毫秒延时/README.md)（依赖 Timer1 1ms 节拍源，与本模块互斥）；[矩阵键盘模块_P1.0~P1.3列_P1.4~P1.7行_10ms定时消抖](../矩阵键盘模块_P1.0~P1.3列_P1.4~P1.7行_10ms定时消抖/README.md)（硬依赖 Timer1·1ms 版 `Timer1_GetTick()` + `TIMER_TICK_MS`，与本模块互斥）；[PWM模块_P3.0_500Hz_1us分辨率](../PWM模块_P3.0_500Hz_1us分辨率/README.md)（**P3.0 冲突**：PWM 默认输出正好是 UART 的 RXD 脚，同场需改 `Board.h` 的 `PWM_OUT`）。
 
 ---
 
@@ -339,15 +339,16 @@ UART_Init();        /* 9600bps@11.0592MHz：TMOD/TH1/TL1/SCON/PCON，TR1=1，ES=
 - 只能交换接线（见 1.1）；如果非要用别的脚，只能改用软件模拟串口（不在本模块范围）；
 - **P3.0 与 PWM 冲突**：用 UART 时把 `Board.h` 的 `PWM_OUT` 改到空闲脚（如 P2.x 未用脚 / P3.6 等），硬件 UART 本身不用改。
 
-### 步骤 4：Timer1 只有一个主人——与 Timer1 三个模块、Delay、ADC0808 互斥
+### 步骤 4：Timer1 只有一个主人——与 Timer1 三个模块、Delay、ADC0808、MatrixKey 互斥
 
 本模块把 **Timer1** 配置成方式 2 波特率发生器（`TMOD |= 0x20`、`TH1 = TL1 = 0xFD`、`TR1 = 1`，虽然不开 ET1）。以下模块也占 Timer1，**不能一起编译**：
 
 - **Timer1·1ms / 50ms / 50µs 三个模块**：它们都设 `TMOD` 高半字节、装自己的 `TH1/TL1`、开 `TR1` 和 `ET1`——和 UART 同编会互相覆盖配置；若节拍模块的 ET1 开着，Timer1 会以波特率溢出率（9600×32 = 307.2kHz）进中断，系统直接拖死；
 - **Delay**：需要 Timer1 1ms 节拍（原生配 Timer1·1ms 模块）；
 - **ADC0808**：需要 Timer1 50µs ISR 翻转 `ADC_CLK`（原生配 Timer1·50µs 模块）；
+- **MatrixKey（矩阵键盘）**：硬依赖 Timer1·1ms 版 `Timer1.h` 的 `Timer1_GetTick()` + `TIMER_TICK_MS`（10ms 节拍戳判稳）。
 - **不冲突的**：Timer0 三个节拍变体、Music、KEY、LED（它们用 Timer0 或 GPIO，且 Timer0 低半字节被 `TMOD & 0x0F` 保留）；**PWM** 用 Timer0 + P3.0，只与 UART 的 **P3.0** 冲突（把 `PWM_OUT` 改走即可同场）。
-- 既要 UART 又要 ADC / Delay：只能把波特率发生器改到 **Timer2**（很多 8052/STC89C52 支持 T2 做波特率发生器，需按芯片手册改 `T2CON/RCAP2H/RCAP2L` 与 `AUXR` 等），把 Timer1 让出来；或者只保留其一。后续不要再加依赖 Timer1 的模块。
+- 既要 UART 又要 ADC / Delay / MatrixKey：只能把波特率发生器改到 **Timer2**（很多 8052/STC89C52 支持 T2 做波特率发生器，需按芯片手册改 `T2CON/RCAP2H/RCAP2L` 与 `AUXR` 等），把 Timer1 让出来；或者只保留其一。后续不要再加依赖 Timer1 的模块。
 
 ### 步骤 5：中断优先级、临界区与调用上下文
 
@@ -417,14 +418,14 @@ rx_head = (unsigned char)((rx_head + 1) % RX_BUF_SIZE);   /* 满时覆盖最旧�
 | 吞吐 / CPU | 9600bps 下约 **960 字节/秒、1.04ms/字节**；发送阻塞约 1ms/字节；接收 ISR 极短（读写 SBUF + 置标志） |
 | 缓冲 | **接收 1 字节（无溢出标志）；发送 1 字节（阻塞）** |
 
-与其他模块同时使用：本模块占 **P3.0/P3.1 + Timer1 外设 + ES 中断**。与 Timer1 三个节拍模块、Delay、ADC0808 互斥（Timer1）；与 PWM 在 P3.0 冲突（改 `PWM_OUT` 可解）；与 Timer0 节拍 / Music / KEY / LED 均可同场；还剩 Timer2 可做波特率发生器替代 Timer1。
+与其他模块同时使用：本模块占 **P3.0/P3.1 + Timer1 外设 + ES 中断**。与 Timer1 三个节拍模块、Delay、ADC0808、矩阵键盘 MatrixKey 互斥（Timer1）；与 PWM 在 P3.0 冲突（改 `PWM_OUT` 可解）；与 Timer0 节拍 / Music / KEY / LED 均可同场；还剩 Timer2 可做波特率发生器替代 Timer1。
 
 ---
 
 ## 八、使用边界（防坑清单）
 
 1. **晶振必须是 11.0592MHz（9600bps）**：12MHz 跑 9600 除数截断成 3，实际 10417bps（+8.5%），而 `#error` 只查 1~255 不会报——通信用 12MHz 会误码/失败；固定 12MHz 板子改用 2400bps（误差 0.16%）或换晶振。
-2. **Timer1 被占用**：UART 把 Timer1 设为方式 2、`TH1 = TL1 = 0xFD`、`TR1 = 1`（不开 ET1、无 Timer1 中断），但与 **Timer1·1ms / 50ms / 50µs 模块、Delay、ADC0808 互斥**——"没开 ET1"不代表能同编：同编会互相覆盖 `TH1/TL1/TMOD`，ET1 开着还会被 307.2kHz 溢出率拖死。要共存只能把波特率发生器换到 Timer2。
+2. **Timer1 被占用**：UART 把 Timer1 设为方式 2、`TH1 = TL1 = 0xFD`、`TR1 = 1`（不开 ET1、无 Timer1 中断），但与 **Timer1·1ms / 50ms / 50µs 模块、Delay、ADC0808、矩阵键盘 MatrixKey 互斥**——"没开 ET1"不代表能同编：同编会互相覆盖 `TH1/TL1/TMOD`，ET1 开着还会被 307.2kHz 溢出率拖死。要共存只能把波特率发生器换到 Timer2。
 3. **P3.0/P3.1 固定 + 与下载 / PWM 共用**：硬件 UART 不能改脚；P3.0 与 PWM 默认输出冲突（用 UART 就把 `Board.h` 的 `PWM_OUT` 换脚）；P3.0/P3.1 同时是 STC 下载脚，USB-TTL 的 TXD/RXD 要交叉并共地，下载前避免外接对端驱动争用。
 4. **`UART_Init()` 会开 ES 和 EA**：初始化返回后串口中断即生效；要"最后统一开 EA"就删掉 Init 里的 `EA = 1;` 由 main 开（ES 保留），或把 `UART_Init()` 放到初始化最后。
 5. **接收只有 1 字节缓冲、无溢出标志**：新字节到达直接覆盖未取走的 `RxData` 并置 `RxFlag`；9600bps 约 1.04ms/字节，主循环必须每 <1ms 取一次，不能有阻塞发送/长延时/长循环；否则静默丢字节。要连续收发必须上环形缓冲（6.1）。
@@ -436,4 +437,4 @@ rx_head = (unsigned char)((rx_head + 1) % RX_BUF_SIZE);   /* 满时覆盖最旧�
 11. **改 `BAUD` 宏先算整除性**：宏是整数除法，除不尽时只要 TH1 落在 1~255 就不报错但波特率偏；11.0592 下 19200 会算成除数 1 → 28800bps（+50%），必须同时改 `PCON = 0x80`（SMOD=1，公式变 `FOSC/(12×16×(256−TH1))`）才得到精确 19200。
 12. **`PCON = 0x00` 整字节写入**：会清 SMOD 以及 IDL/PD 位；若工程要用空闲/掉电模式或 SMOD，需在 `UART_Init()` 之后再设或修改这一行；改波特率后模块注释、上位机、对端设备都要同步。
 
-> **模块定位**：仓库里第一个通信外设模块，也是第一个把 **Timer1 当波特率发生器（而不是节拍中断）** 的模块——硬件 UART 方式 1、11.0592MHz 下 9600bps（TH1 = 0xFD 整除无误差）、中断处理 RI/TI、接收 1 字节缓冲 + 阻塞发送。它自己只花 3B RAM 和约 0.2KB ROM，却把 **P3.0/P3.1（固定脚、与下载和 PWM 共用）与 Timer1 外设** 摆上了资源表：与 Timer1 三个节拍模块 / Delay / ADC0808 互斥，用之前先做让位（Timer2 做波特率发生器是出路）——**通信模块的第一课是资源谈判，其次才是收发**。
+> **模块定位**：仓库里第一个通信外设模块，也是第一个把 **Timer1 当波特率发生器（而不是节拍中断）** 的模块——硬件 UART 方式 1、11.0592MHz 下 9600bps（TH1 = 0xFD 整除无误差）、中断处理 RI/TI、接收 1 字节缓冲 + 阻塞发送。它自己只花 3B RAM 和约 0.2KB ROM，却把 **P3.0/P3.1（固定脚、与下载和 PWM 共用）与 Timer1 外设** 摆上了资源表：与 Timer1 三个节拍模块 / Delay / ADC0808 / 矩阵键盘 MatrixKey 互斥，用之前先做让位（Timer2 做波特率发生器是出路）——**通信模块的第一课是资源谈判，其次才是收发**。

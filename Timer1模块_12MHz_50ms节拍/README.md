@@ -23,7 +23,7 @@
 | 时间基准 | **12MHz / 12T**：50ms = 50000 个机器周期，重装值 `65536 − 50000 = 15536 = 0x3CB0`；11.0592MHz 改 `FOSC` 后正好 46080 个计数 = `0x4C00`（精确 50ms） |
 | 节拍范围 | 16 位，0~65535 个 50ms ≈ **3276.8s ≈ 54.6 分钟** 回绕；取走即清零；50ms 粒度，秒表 1s = 20 tick |
 
-配套模块：[Timer1模块_12MHz_1ms节拍](../Timer1模块_12MHz_1ms节拍/README.md)（同外设、同名文件的 1ms 累计变体，**互斥**；配 Delay）；[Timer1模块_12MHz_50us节拍_10kHzADC时钟](../Timer1模块_12MHz_50us节拍_10kHzADC时钟/README.md)（同外设、同名文件的 50µs ADC 时钟变体，**互斥**；`Timer1_GetTicks()` / `Timer1_DelayTicks()` / `Timer1_Take50ms()`，只开 ET1、依赖 `Board.h`）；[ADC模块_ADC0808_P1数据_P2.4时钟_P2.5启动_P2.6EOC_P2.7OE](../ADC模块_ADC0808_P1数据_P2.4时钟_P2.5启动_P2.6EOC_P2.7OE/README.md)（同为 Timer1 但要求 50µs 节拍 + ISR 翻转 `ADC_CLK`，**互斥**，现由 Timer1·50µs 模块原生提供）；[Timer0模块_11.0592MHz_10ms节拍](../Timer0模块_11.0592MHz_10ms节拍/README.md) / [Timer0模块_12MHz_1ms节拍](../Timer0模块_12MHz_1ms节拍/README.md)（Timer0 上的节拍变体，可同场）；[Delay模块_Timer1节拍驱动_差值毫秒延时](../Delay模块_Timer1节拍驱动_差值毫秒延时/README.md)（**不能**用本模块配 `DelayMs`，它要 1ms 累计 `Timer1_GetTick()`）。
+配套模块：[Timer1模块_12MHz_1ms节拍](../Timer1模块_12MHz_1ms节拍/README.md)（同外设、同名文件的 1ms 累计变体，**互斥**；配 Delay）；[Timer1模块_12MHz_50us节拍_10kHzADC时钟](../Timer1模块_12MHz_50us节拍_10kHzADC时钟/README.md)（同外设、同名文件的 50µs ADC 时钟变体，**互斥**；`Timer1_GetTicks()` / `Timer1_DelayTicks()` / `Timer1_Take50ms()`，只开 ET1、依赖 `Board.h`）；[ADC模块_ADC0808_P1数据_P2.4时钟_P2.5启动_P2.6EOC_P2.7OE](../ADC模块_ADC0808_P1数据_P2.4时钟_P2.5启动_P2.6EOC_P2.7OE/README.md)（同为 Timer1 但要求 50µs 节拍 + ISR 翻转 `ADC_CLK`，**互斥**，现由 Timer1·50µs 模块原生提供）；[Timer0模块_11.0592MHz_10ms节拍](../Timer0模块_11.0592MHz_10ms节拍/README.md) / [Timer0模块_12MHz_1ms节拍](../Timer0模块_12MHz_1ms节拍/README.md)（Timer0 上的节拍变体，可同场）；[Delay模块_Timer1节拍驱动_差值毫秒延时](../Delay模块_Timer1节拍驱动_差值毫秒延时/README.md)（**不能**用本模块配 `DelayMs`，它要 1ms 累计 `Timer1_GetTick()`）；[矩阵键盘模块_P1.0~P1.3列_P1.4~P1.7行_10ms定时消抖](../矩阵键盘模块_P1.0~P1.3列_P1.4~P1.7行_10ms定时消抖/README.md)（硬依赖 Timer1·1ms 版 `Timer1.h` 的 `Timer1_GetTick()` + `TIMER_TICK_MS`，本模块头文件是 `TIMER1_TICK_MS` / `Timer1_TakeTick()` / `Timer1_Reload()`，**不能**替用）。
 
 ---
 
@@ -402,13 +402,13 @@ Timer1_Init();      /* 方式1、50ms 重装、清节拍起表、ET1=1、EA=1 */
 
 ## 八、使用边界（防坑清单）
 
-1. **⚠ 别和 Timer1·1ms / Timer1·50µs 模块拷混**：三者同名 `Timer1.c/.h`、同 `Timer1_Init(void)`、同 `Timer1_Routine` 中断 3（1ms 与本模块还同 `__TIMER1_H__`），但 1ms 版是 `Timer1_GetTick()`（单数）累计毫秒 + 只开 ET1、本模块是 `Timer1_TakeTick()` 取走 50ms 节拍 + `Timer1_Reload()` + **Init 里开 EA**、50µs 版是 `Timer1_GetTicks()`（复数）8 位 50µs 自由计数 + `Timer1_DelayTicks()` / `Timer1_Take50ms()` + ISR 翻转 `ADC_CLK` + 只开 ET1 + 依赖 `Board.h`。同一工程只能选一个，拷文件前认准目录。
+1. **⚠ 别和 Timer1·1ms / Timer1·50µs 模块拷混**：三者同名 `Timer1.c/.h`、同 `Timer1_Init(void)`、同 `Timer1_Routine` 中断 3（1ms 与本模块还同 `__TIMER1_H__`），但 1ms 版是 `Timer1_GetTick()`（单数）累计毫秒 + 只开 ET1、本模块是 `Timer1_TakeTick()` 取走 50ms 节拍 + `Timer1_Reload()` + **Init 里开 EA**、50µs 版是 `Timer1_GetTicks()`（复数）8 位 50µs 自由计数 + `Timer1_DelayTicks()` / `Timer1_Take50ms()` + ISR 翻转 `ADC_CLK` + 只开 ET1 + 依赖 `Board.h`。同一工程只能选一个，拷文件前认准目录。矩阵键盘 MatrixKey 也要求 1ms 版 `Timer1.h` 的 `Timer1_GetTick()` + `TIMER_TICK_MS`，本模块头文件只有 `TIMER1_TICK_MS` / `Timer1_TakeTick()` / `Timer1_Reload()`，同样不能替用。
 2. **返回单位是 50ms 节拍数**：毫秒 = 返回值 × 50，1s = 20 tick，1min = 1200 tick；别直接当成毫秒或秒。
 3. **`Timer1_TakeTick()` 取走即清零**：不要连续调两次取"累计值"——第二次拿到的只是两次之间的新增；要累计就在应用层加。
 4. **`Timer1_Reload()` 会丢弃未取走的旧节拍**：旧计数还要用就先 `TakeTick()` 再 Reload；Reload 后从 0 计时并重新对齐下一个 50ms；它不重新配置 TMOD/ET1，须在 `Timer1_Init()` 之后调用。
 5. **`Timer1_Init()` 会开 EA**：初始化中途就可能进 50ms 中断；要求"最后统一开 EA"的工程把 Init 放最后，或删掉 Init 里的 `EA = 1` 由 main 统一开。
 6. **与 Timer1·1ms、Timer1·50µs 模块互斥**：三者同中断号 3 / 向量 0x1B、同名 `Timer1.c/.h` / `Timer1_Init()` / 同 ISR；与 1ms 版还同 `__TIMER1_H__`；50µs 版方式 2、ISR 翻转 `ADC_CLK`、用 `Timer1_GetTicks()`（复数）/ `Timer1_DelayTicks()` / `Timer1_Take50ms()`、依赖 `Board.h`、只开 ET1。不能多份 ISR 同编；要 ADC + 秒表就改造 Timer1·50µs 的 50µs ISR，或迁 Timer2。
-7. **不能配 `DelayMs()` / KEY 毫秒时基**：Delay 要 `Timer1_GetTick()`（1ms 累计），本模块没有这个接口、50ms 粒度也不够；需要毫秒请用 Timer1·1ms 或 Timer0 节拍模块。
+7. **不能配 `DelayMs()` / KEY 毫秒时基 / 矩阵键盘 MatrixKey**：Delay 与 MatrixKey 要 `Timer1_GetTick()` + `TIMER_TICK_MS`（1ms 累计），本模块没有这两个接口/宏、50ms 粒度也不够；需要毫秒请用 Timer1·1ms 或 Timer0 节拍模块。
 8. **12MHz 定标，50ms 已接近 16 位上限**：12MHz 下方式 1 最长 65.535ms，`TIMER1_TICK_MS` 不能直接改 100（会 `#error`）；100ms 用软件数 2 个 tick。11.0592MHz 改 `FOSC` 自动得 `0x4C00`（46080 计数，正好 50ms）。
 9. **16 位计数约 54.6 分钟回绕**：65535 × 50ms ≈ 3276.8s；至少每 54 分钟取一次 `Timer1_TakeTick()`，更长计时在应用层做 32 位累加。
 10. **ISR 只重装 + `tick_50ms++`**；Timer1 是默认低优先级中断，被高优先级 ISR 长时间挡住或 `EA = 0` 期间 tick 不走——50ms 节拍会整体延后，秒表会有相应误差。

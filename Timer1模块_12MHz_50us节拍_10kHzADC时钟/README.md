@@ -23,7 +23,7 @@
 | 时间基准 | **12MHz / 12T**：50µs = 50 个机器周期，方式 2 重装值 `256 − 50 = 206 = 0xCE`（`TH1 = TL1 = 0xCE`）；改 `Board.h` 的 `FOSC_HZ` 为 11059200 自动得 46 计数 / `0xD2`（≈49.91µs，−0.17%） |
 | 计数范围 | 50µs 自由计数：8 位，0~255，**12.8ms 回绕**；50ms 事件计数：8 位，**约 12.8s 回绕**（`timer1_50ms_count`）；50ms 分频：`TICKS_50MS = 50000 / 50 = 1000` 个 50µs |
 
-配套模块：[ADC模块_ADC0808_P1数据_P2.4时钟_P2.5启动_P2.6EOC_P2.7OE](../ADC模块_ADC0808_P1数据_P2.4时钟_P2.5启动_P2.6EOC_P2.7OE/README.md)（原生搭档：本模块提供 `Timer1_GetTicks()` / `Timer1_DelayTicks()` 并翻转 `ADC_CLK`；`Board.h` 两模块共用）；[Timer1模块_12MHz_1ms节拍](../Timer1模块_12MHz_1ms节拍/README.md)（同名文件的 1ms 累计变体，**互斥**；配 Delay / KEY 毫秒时基）；[Timer1模块_12MHz_50ms节拍](../Timer1模块_12MHz_50ms节拍/README.md)（同名文件的 50ms 取走式秒表变体，**互斥**；`Timer1_TakeTick()` / `Timer1_Reload()`）；[Delay模块_Timer1节拍驱动_差值毫秒延时](../Delay模块_Timer1节拍驱动_差值毫秒延时/README.md)（要 `Timer1_GetTick()` 累计毫秒；本模块没有该接口，需在 ISR 里加 ÷20 的 1ms 计数才可共存，见扩展路线 6.1）。
+配套模块：[ADC模块_ADC0808_P1数据_P2.4时钟_P2.5启动_P2.6EOC_P2.7OE](../ADC模块_ADC0808_P1数据_P2.4时钟_P2.5启动_P2.6EOC_P2.7OE/README.md)（原生搭档：本模块提供 `Timer1_GetTicks()` / `Timer1_DelayTicks()` 并翻转 `ADC_CLK`；`Board.h` 两模块共用）；[Timer1模块_12MHz_1ms节拍](../Timer1模块_12MHz_1ms节拍/README.md)（同名文件的 1ms 累计变体，**互斥**；配 Delay / KEY 毫秒时基）；[Timer1模块_12MHz_50ms节拍](../Timer1模块_12MHz_50ms节拍/README.md)（同名文件的 50ms 取走式秒表变体，**互斥**；`Timer1_TakeTick()` / `Timer1_Reload()`）；[Delay模块_Timer1节拍驱动_差值毫秒延时](../Delay模块_Timer1节拍驱动_差值毫秒延时/README.md)（要 `Timer1_GetTick()` 累计毫秒；本模块没有该接口，需在 ISR 里加 ÷20 的 1ms 计数才可共存，见扩展路线 6.1）；[矩阵键盘模块_P1.0~P1.3列_P1.4~P1.7行_10ms定时消抖](../矩阵键盘模块_P1.0~P1.3列_P1.4~P1.7行_10ms定时消抖/README.md)（硬依赖 Timer1·1ms 版 `Timer1_GetTick()` + `TIMER_TICK_MS`；本模块只有 `Timer1_GetTicks()`（复数）/ `Timer1_DelayTicks()` / `Timer1_Take50ms()` 与 `TIMER1_TICK_US`，不能直接替用，且它还要 P1 整口，与 ADC0808 冲突）。
 
 ---
 
@@ -493,6 +493,6 @@ unsigned int Timer1_GetTick(void)   /* 和 Timer1·1ms 模块同名同语义，�
 9. **`using 2` 占寄存器组 2（8B RAM）**：源注释写"Timer0 用组 1"，但仓库 Timer0 模块 ISR 未写 `using`、实际用默认组 0；Timer1 独占组 2 不会与默认组抢寄存器。工程里若另有代码也用组 2，需检查；换 SDCC 时改 `__using(2)` 或去掉。
 10. **ISR 20kHz，占 CPU 三到四成（12MHz）**：每 50µs 只有 50 个机器周期，ISR 里只能翻转 + 计数，重活回主循环；`PT1 = 0` 低优先级，PWM 可抢占——不要改成高优先级去抢 PWM。
 11. **改 `TIMER1_TICK_US` 牵一发动全身**：同时改 `ADC_CLK` 频率、ADC 转换时间、`Timer1_DelayTicks()` 的脉宽、超时 tick 数；方式 2 的 `TMR_RELOAD > 255` 会编译期 `#error`（12MHz 下 tick 最大 255µs）；`TICKS_50MS = 50000 / TIMER1_TICK_US` 是整数除法，选 50000 的约数才精确。
-12. **不是 1ms / 50ms 时基的替代**：不能配 `DelayMs()`（没有 1ms 的 `Timer1_GetTick()`）；不能当 KEY 的毫秒时基；要秒表用 Timer1·50ms；要 ADC + Delay 同场就在本模块 50µs ISR 里加 ÷20 的 1ms 计数（扩展路线 6.1）。
+12. **不是 1ms / 50ms 时基的替代**：不能配 `DelayMs()`（没有 1ms 的 `Timer1_GetTick()`）；不能当 KEY 的毫秒时基；矩阵键盘 MatrixKey 同样要求 `Timer1_GetTick()` + `TIMER_TICK_MS`，本模块的 `Timer1_GetTicks()`（复数）/ `Timer1_DelayTicks()` / `Timer1_Take50ms()` / `TIMER1_TICK_US` 对它不兼容；要秒表用 Timer1·50ms；要 ADC + Delay 同场就在本模块 50µs ISR 里加 ÷20 的 1ms 计数（扩展路线 6.1，且要补 `TIMER_TICK_MS` 才能满足 MatrixKey，但 P1 与 ADC 仍冲突）。
 
 > **模块定位**：Timer1 上的第三个互斥模块，也是 **ADC0808 的原生硬件层**——方式 2 自动重装、50µs 中断里同时翻转 `ADC_CLK`（10kHz）、维护 8 位 50µs 自由计数和 1000 分频的 50ms 事件；依赖 `Board.h`、只开 ET1、`PT1 = 0` 低优先级、ISR `using 2`。和 Timer1·1ms（累计毫秒）、Timer1·50ms（取走式秒表）同名 `Timer1.c/.h` / 同 `Timer1_Init()` / 同 ISR，三选一；要 ADC 与 Delay/毫秒时基共存，就在这一个 50µs ISR 里再加 ÷20 的 1ms 计数——**Timer1 只有一个主人，资源表就是用来做这种取舍的**。

@@ -374,5 +374,6 @@ ISR 只 `tick_1ms++`，主循环取走后置标志；不要在 ISR 里做业务�
 8. **不能直接给 Delay 当绝对时基**：Delay 要绝对 ms 计数；本模块是取走清零（见 6.1）。
 9. **1ms 中断比 10ms 密 10 倍**：CPU 占用和功耗都更高；不需要毫秒精度就用 10ms 模块。
 10. **`TMOD` 只动低半字节**：保留 Timer1 配置；但别因此误以为可以和其它 Timer0 实现共存——向量冲突是另一回事。
+11. **`TIMER_TICK_MS` 与 Timer1·1ms 的 `Timer1.h` 同名**：两边 1ms 版都定义为 1，同一 `.c` 同时包含两本头文件不会因值冲突；但矩阵键盘 `MatrixKey.c` 靠 `Timer1.h` 的 `TIMER_TICK_MS` 算 `DEBOUNCE_TICKS = DEBOUNCE_MS / TIMER_TICK_MS`，别在 main 里把 `TIMER_TICK_MS` 重定义成别的值或同时包含 Timer0·2ms/10ms 的 `Timer0.h`（值 2/10 会重定义覆盖）。
 
 > **模块定位**：仓库里第二个**纯时基模块**（第三个是 2ms 版），和 10ms 版、2ms 版是同一角色的三种取舍——**1ms 换精度、直接返回毫秒、原生适配 4 键事件 KEY 的 `Timer0_TakeTick()`**；10ms 版换低中断率、返回 10ms 节拍数；2ms 版 ISR 减半、16 位回绕拉长到 131s，但同名 `Timer0_TakeTick()` 返回的是 2ms 节拍数（且源码漏方式位）。三者共用 `Timer0.c/.h` 名字，和 Music/PWM 一起构成 Timer0 的五选一：**同一时刻只留一个 Timer0 主人**。
