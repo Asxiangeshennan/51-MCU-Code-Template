@@ -16,13 +16,13 @@ unsigned char PCF8591_Adc(unsigned char select){
 	PCF8591_Error = 0;
 	// 1) 写器件地址 + 控制字节，选择ADC通道
 	I2C_Start();
-	I2C_SendByte(0x90);              // 写地址：1001 000 0（A2~A0接地）
+	I2C_SendByte(PCF8591_ADDR_WRITE); // 写地址：1001 000 0（A2~A0接地）
 	if(I2C_ReceiveAck() != 0){       // 0=从机应答(ACK)，1=无应答(NACK)
 		PCF8591_Error = 1;
 		I2C_Stop();
 		return 0;
 	}
-	I2C_SendByte(select & 0x03);     // 控制字节：D5D4=00四路单端，D6=0禁止DAC，D1D0=通道号
+	I2C_SendByte(select & PCF8591_CTRL_MASK); // 控制字节：D5D4=00四路单端，D6=0禁止DAC，D1D0=通道号
 	if(I2C_ReceiveAck() != 0){
 		PCF8591_Error = 1;
 		I2C_Stop();
@@ -30,7 +30,7 @@ unsigned char PCF8591_Adc(unsigned char select){
 	}
 	// 2) 空读一次：读回的是上一次转换的旧结果，直接丢弃；本次读周期会启动所选通道的新转换
 	I2C_Start();
-	I2C_SendByte(0x91);              // 读地址：1001 000 1
+	I2C_SendByte(PCF8591_ADDR_READ);  // 读地址：1001 000 1
 	if(I2C_ReceiveAck() != 0){
 		PCF8591_Error = 1;
 		I2C_Stop();
@@ -41,7 +41,7 @@ unsigned char PCF8591_Adc(unsigned char select){
 	I2C_Stop();
 	// 3) 再读一次：拿到刚刚转换完成的新结果
 	I2C_Start();
-	I2C_SendByte(0x91);
+	I2C_SendByte(PCF8591_ADDR_READ);
 	if(I2C_ReceiveAck() != 0){
 		PCF8591_Error = 1;
 		I2C_Stop();

@@ -9,64 +9,64 @@ static void I2C_Delay(unsigned char t){
 	while(t--) _nop_();
 }
 void I2C_Start(void){
-	P21=1;
-	P20=1;
+	I2C_SDA=1;
+	I2C_SCL=1;
 	I2C_Delay(I2C_DELAY_TIME);
-	P21=0;
+	I2C_SDA=0;
 	I2C_Delay(I2C_DELAY_TIME);
-	P20=0;
+	I2C_SCL=0;
 	I2C_Delay(I2C_DELAY_TIME);
 }
 void I2C_Stop(void){
-	P21=0;
+	I2C_SDA=0;
 	I2C_Delay(I2C_DELAY_TIME);
-	P20=1;
+	I2C_SCL=1;
 	I2C_Delay(I2C_DELAY_TIME);
-	P21=1;
+	I2C_SDA=1;
 	I2C_Delay(I2C_DELAY_TIME);
 }
 void I2C_SendByte(unsigned char Byte){
 	unsigned char i;
 	for(i=0;i<8;i++){
-		P21=Byte&(0x80>>i);
+		I2C_SDA=Byte&(0x80>>i);
 		I2C_Delay(I2C_DELAY_TIME);
-		P20=1;
+		I2C_SCL=1;
 		I2C_Delay(I2C_DELAY_TIME);
-		P20=0;
+		I2C_SCL=0;
 		I2C_Delay(I2C_DELAY_TIME);
 	}
 }
 unsigned char I2C_ReceiveByte(void){
 	unsigned char Byte=0x00;
 	unsigned char i;
-	P21=1;
+	I2C_SDA=1;
 	for(i=0;i<8;i++){
-		P20=1;
+		I2C_SCL=1;
 		I2C_Delay(I2C_DELAY_TIME);
-		if(P21){
+		if(I2C_SDA){
 			Byte|=(0x80>>i);
 		}
-		P20=0;
+		I2C_SCL=0;
 		I2C_Delay(I2C_DELAY_TIME);
 	}
 	return Byte;
 }
 void I2C_SendAck(unsigned char AckBit){
-	P21=AckBit;
+	I2C_SDA=AckBit;
 	I2C_Delay(I2C_DELAY_TIME);
-	P20=1;
+	I2C_SCL=1;
 	I2C_Delay(I2C_DELAY_TIME);
-	P20=0;
+	I2C_SCL=0;
 	I2C_Delay(I2C_DELAY_TIME);
 }
 unsigned char I2C_ReceiveAck(void){
 	unsigned char AckBit;
-	P21=1;
+	I2C_SDA=1;
 	I2C_Delay(I2C_DELAY_TIME);
-	P20=1;
+	I2C_SCL=1;
 	I2C_Delay(I2C_DELAY_TIME);
-	AckBit=P21;
-	P20=0;
+	AckBit=I2C_SDA;
+	I2C_SCL=0;
 	I2C_Delay(I2C_DELAY_TIME);
 	return AckBit;
 }
